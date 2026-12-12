@@ -18,7 +18,7 @@ function weekStart(k) { const w = dowOf(k); return addDays(k, -((w + 6) % 7)); }
 const dmy = k => { const [y, m, d] = k.split('-'); return `${d}/${m}`; };
 
 /* ---------- lưu trữ ---------- */
-function fresh() { return { v: 1, profile: null, weights: [], logs: {}, custom: [], lessons: {}, checkins: [], active: null }; }
+function fresh() { return { v: 1, profile: null, weights: [], logs: {}, custom: [], lessons: {}, checkins: [], active: null, program: null }; }
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.v ? Object.assign(fresh(), s) : fresh(); } catch (e) { return fresh(); } }
 let S = load();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn('save', e); } }
@@ -71,8 +71,11 @@ function weightTrend(k = today()) {
 }
 
 /* ---------- lịch tập ---------- */
-const programDay = k => PROGRAM.days.find(d => d.dow === dowOf(k)) || null;
-const dayById = id => PROGRAM.days.find(d => d.id === id);
+/* Lịch đang dùng: bản người dùng đã sửa, nếu chưa sửa thì lịch gốc */
+const days = () => S.program || PROGRAM.days;
+const ensureProgram = () => S.program || (S.program = JSON.parse(JSON.stringify(PROGRAM.days)));
+const programDay = k => days().find(d => d.dow === dowOf(k)) || null;
+const dayById = id => days().find(d => d.id === id);
 const workoutOn = k => (S.logs[k] && S.logs[k].workout) || null;
 const workoutDone = k => { const w = workoutOn(k); return !!(w && w.end); };
 const estMinutes = day => Math.round(day.ex.reduce((s, e) => s + e.sets * ((e.type === 'time' ? 35 : 45) + e.rest), 0) / 60);
@@ -108,7 +111,7 @@ function e1rmSeries(def) {
   }
   return out;
 }
-const allDefs = () => PROGRAM.days.flatMap(d => d.ex);
+const allDefs = () => days().flatMap(d => d.ex);
 const mainDefs = () => { const seen = new Set(); return allDefs().filter(e => e.main && !seen.has(e.id) && seen.add(e.id)); };
 
 /* Mệt tích lũy: 2 buổi gần nhất của cùng loại buổi đều "rất nặng" và tổng reps giảm >10% */
@@ -130,6 +133,9 @@ function suggest(day, def, idx, k) {
   const fat = fatigued(day.id, k);
   if (fat && idx >= 2 && def.sets > 2) { out.sets = def.sets - 1; out.fatigue = true; }
   const hist = history(def.id, k), last = hist[0];
+  /* mức tạ người dùng tự đặt được ưu tiên cho tới khi có buổi tập mới sau ngày đặt */
+  const manual = (def.type === 'w' || def.type === 'bw') && def.kg != null && (!last || last.k <= def.kgAt);
+  if (!last && manual) { out.kg = def.kg; out.reason = 'Mức tạ bạn đặt trong lịch'; return out; }
   if (!last) { out.reason = def.type === 'bwonly' || def.type === 'time' ? 'Buổi đầu: làm đúng kỹ thuật, ghi lại để app so sánh.' : 'Buổi đầu: chọn mức tạ còn dư 2–3 reps.'; return out; }
   const done = last.sets, bwNow = bodyWeight(k);
   const allTop = done.length >= def.sets && done.every(s => (def.type === 'time' ? s.sec : s.reps) >= def.max);
@@ -151,6 +157,7 @@ function suggest(day, def, idx, k) {
   } else {
     out.reps = Math.max(def.min, Math.round(done.reduce((s, x) => s + (x.reps || 0), 0) / done.length)); out.reason = 'Giữ chất lượng từng rep';
   }
+  if (manual) { out.kg = def.kg; out.reps = def.min; out.reason = 'Mức tạ bạn đặt trong lịch'; out.tone = 'info'; }
   if (fat && idx >= 2 && def.sets > 2) { out.reason += (out.reason ? ' · ' : '') + 'bớt 1 set (2 buổi gần nhất rất nặng, reps giảm)'; out.tone = 'down'; }
   return out;
 }

@@ -99,16 +99,23 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .sets { width: 100%; border-collapse: collapse; }
 .sets th { font-size: 11px; font-weight: 500; color: var(--mut); text-align: center; padding-bottom: 4px; }
 .sets td { padding: 3px 3px; text-align: center; }
-.sets td.n { width: 28px; color: var(--mut); font-weight: 600; } .sets td.pv { color: var(--mut); font-size: 12.5px; width: 78px; }
+.sets td.n { width: 20px; color: var(--mut); font-weight: 600; } .sets td.pv { color: var(--mut); font-size: 12px; width: 62px; }
 .sets input { width: 100%; background: #0f1830; border: 1px solid var(--line); border-radius: 10px; padding: 9px 4px; text-align: center; font-weight: 600; min-width: 0; }
 .sets input:focus { outline: 2px solid var(--acc); }
 .sets tr.done input { background: #123327; border-color: #1f6b4e; color: #8ff0c4; }
-.setck { width: 40px; height: 38px; border-radius: 10px; background: #0f1830; border: 1px solid var(--line); display: grid; place-items: center; margin: 0 auto; }
+.setck { width: 36px; height: 38px; border-radius: 10px; background: #0f1830; border: 1px solid var(--line); display: grid; place-items: center; margin: 0 auto; }
 tr.done .setck { background: var(--ok); border-color: var(--ok); color: #06231a; }
 .setck svg { width: 18px; height: 18px; stroke-width: 3; }
 #rest { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 45; background: #1c2a4f; border: 1px solid #34508f; border-radius: 20px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 #rest .tm { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 80px; }
 #rest .btn { padding: 8px 11px; font-size: 14px; white-space: nowrap; }
+#rest .tm.over { color: var(--warn); }
+.note { display: block; width: 100%; margin-top: 8px; background: #0f1830; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font: inherit; color: inherit; resize: vertical; }
+textarea.inp { font: inherit; color: inherit; resize: vertical; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.grid3 .inp { padding: 13px 8px; text-align: center; min-width: 0; }
+.mv { width: 34px; height: 34px; border-radius: 10px; background: var(--card2); display: grid; place-items: center; flex: none; }
+.mv[disabled] { opacity: .25; pointer-events: none; }
 
 /* sheet */
 .sheetbg { position: absolute; inset: 0; background: rgba(3,6,14,.62); z-index: 60; display: flex; align-items: flex-end; }
