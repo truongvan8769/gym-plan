@@ -1,0 +1,258 @@
+/* Trạng thái, tiện ích, tính toán và "bộ não" tự điều chỉnh. Không đụng tới DOM. */
+
+const KEY = 'fitapp.v1';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n, d = 0) => (n == null || isNaN(n)) ? '–' : Number(n).toLocaleString('vi-VN', { maximumFractionDigits: d, minimumFractionDigits: d });
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const round = (x, step) => Math.round(x / step) * step;
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+
+function dkey(d = new Date()) { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); }
+const today = () => dkey();
+function addDays(k, n) { const d = new Date(k + 'T00:00:00'); d.setDate(d.getDate() + n); return dkey(d); }
+function diffDays(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5); }
+const dowOf = k => new Date(k + 'T00:00:00').getDay();
+function weekStart(k) { const w = dowOf(k); return addDays(k, -((w + 6) % 7)); } // Thứ 2
+const dmy = k => { const [y, m, d] = k.split('-'); return `${d}/${m}`; };
+
+/* ---------- lưu trữ ---------- */
+function fresh() { return { v: 1, profile: null, weights: [], logs: {}, custom: [], lessons: {}, checkins: [], active: null }; }
+function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.v ? Object.assign(fresh(), s) : fresh(); } catch (e) { return fresh(); } }
+let S = load();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn('save', e); } }
+function L(k) { return S.logs[k] || (S.logs[k] = { food: [], cardio: [], sleep: null, workout: null }); }
+
+/* ---------- món ăn & dinh dưỡng ---------- */
+const allFoods = () => FOODS.concat(S.custom);
+const food = id => allFoods().find(f => f.id === id);
+
+function dayTotals(k) {
+  const t = { kcal: 0, p: 0, c: 0, f: 0, fiber: 0, micro: {}, withMicro: 0, noMicro: 0, partial: 0 };
+  const l = S.logs[k]; if (!l) return t;
+  for (const e of l.food) {
+    const f = food(e.foodId); if (!f) continue;
+    const m = e.g / 100, p = f.per100;
+    t.kcal += p.kcal * m; t.p += p.p * m; t.c += p.c * m; t.f += p.f * m; t.fiber += (p.fiber || 0) * m;
+    if (f.micro) { t.withMicro++; if (Object.keys(f.micro).length < MICROS.length) t.partial++; for (const key in f.micro) t.micro[key] = (t.micro[key] || 0) + f.micro[key] * m; } else if (!f.skipMicro) t.noMicro++;
+  }
+  return t;
+}
+const mealTotals = (k, meal) => {
+  const t = { kcal: 0, p: 0, c: 0, f: 0 };
+  for (const e of (S.logs[k] ? S.logs[k].food : [])) if (e.meal === meal) { const f = food(e.foodId); if (!f) continue; const m = e.g / 100; t.kcal += f.per100.kcal * m; t.p += f.per100.p * m; t.c += f.per100.c * m; t.f += f.per100.f * m; }
+  return t;
+};
+const fullDay = k => dayTotals(k).kcal >= 0.7 * (S.profile ? S.profile.kcal : 2000);
+
+/* ---------- cân nặng ---------- */
+const weightsSorted = () => S.weights.slice().sort((a, b) => a.d < b.d ? -1 : 1);
+function bodyWeight(k = today()) {
+  const ws = weightsSorted().filter(w => w.d <= k);
+  return ws.length ? ws[ws.length - 1].kg : (S.profile ? S.profile.startWeight : 70);
+}
+const weightOn = k => { const w = S.weights.find(w => w.d === k); return w ? w.kg : null; };
+function setWeight(k, kg) { const w = S.weights.find(w => w.d === k); if (w) w.kg = kg; else S.weights.push({ d: k, kg }); }
+function avgWeight(from, to) {
+  const a = S.weights.filter(w => w.d >= from && w.d <= to);
+  return { avg: a.length ? a.reduce((s, w) => s + w.kg, 0) / a.length : null, n: a.length };
+}
+/* Tốc độ thay đổi cân nặng (% mỗi tuần) từ trung bình 7 ngày; null nếu chưa đủ dữ liệu */
+function weightTrend(k = today()) {
+  const cur = avgWeight(addDays(k, -6), k), prev = avgWeight(addDays(k, -13), addDays(k, -7));
+  if (cur.n >= 3 && prev.n >= 2) return { cur: cur.avg, prev: prev.avg, ratePct: (cur.avg - prev.avg) / prev.avg * 100, kind: 'week' };
+  const ws = weightsSorted();
+  if (cur.n >= 3 && ws.length) {
+    const first = ws[0], el = diffDays(first.d, k);
+    if (el >= 5 && first.d < addDays(k, -6)) return { cur: cur.avg, prev: first.kg, ratePct: (cur.avg - first.kg) / first.kg * 100 / (el / 7), kind: 'since' };
+  }
+  return { cur: cur.avg, prev: null, ratePct: null, kind: null };
+}
+
+/* ---------- lịch tập ---------- */
+const programDay = k => PROGRAM.days.find(d => d.dow === dowOf(k)) || null;
+const dayById = id => PROGRAM.days.find(d => d.id === id);
+const workoutOn = k => (S.logs[k] && S.logs[k].workout) || null;
+const workoutDone = k => { const w = workoutOn(k); return !!(w && w.end); };
+const estMinutes = day => Math.round(day.ex.reduce((s, e) => s + e.sets * ((e.type === 'time' ? 35 : 45) + e.rest), 0) / 60);
+
+/* ---------- streak & hoàn thành ngày ---------- */
+function streak() {
+  let k = today(), n = 0;
+  if (!fullDay(k)) k = addDays(k, -1);
+  while (fullDay(k)) { n++; k = addDays(k, -1); }
+  return n;
+}
+
+/* ---------- e1RM, lịch sử bài tập ---------- */
+const totalLoad = (ex, kg, bw) => ex.type === 'bw' ? (bw + (kg || 0)) : (kg || 0);
+const e1rm = (load, reps) => load * (1 + reps / 30);
+
+function history(exId, before) {
+  const out = [];
+  for (const k of Object.keys(S.logs).sort().reverse()) {
+    if (k >= before) continue;
+    const w = S.logs[k].workout; if (!w || !w.end || !w.ex[exId]) continue;
+    const sets = w.ex[exId].sets.filter(s => s.done);
+    if (sets.length) out.push({ k, sets, bw: w.bw || bodyWeight(k), rpe: w.rpe, dayId: w.dayId });
+  }
+  return out;
+}
+function e1rmSeries(def) {
+  const out = [];
+  for (const h of history(def.id, '9999-12-31').reverse()) {
+    let best = 0;
+    for (const s of h.sets) if (s.reps) best = Math.max(best, e1rm(totalLoad(def, s.kg, h.bw), s.reps));
+    if (best) out.push({ k: h.k, v: best, rel: best / h.bw });
+  }
+  return out;
+}
+const allDefs = () => PROGRAM.days.flatMap(d => d.ex);
+const mainDefs = () => { const seen = new Set(); return allDefs().filter(e => e.main && !seen.has(e.id) && seen.add(e.id)); };
+
+/* Mệt tích lũy: 2 buổi gần nhất của cùng loại buổi đều "rất nặng" và tổng reps giảm >10% */
+function fatigued(dayId, k) {
+  const ses = [];
+  for (const kk of Object.keys(S.logs).sort().reverse()) {
+    if (kk >= k) continue; const w = S.logs[kk].workout;
+    if (w && w.end && w.dayId === dayId) ses.push(w);
+    if (ses.length === 2) break;
+  }
+  if (ses.length < 2) return false;
+  const reps = w => Object.values(w.ex).reduce((s, x) => s + x.sets.filter(t => t.done).reduce((a, t) => a + (t.reps || 0), 0), 0);
+  return ses.every(w => (w.rpe || 0) >= 9) && reps(ses[0]) < 0.9 * reps(ses[1]);
+}
+
+/* Gợi ý cho một bài: số set, tạ, reps/giây và lý do (hiển thị cho người dùng) */
+function suggest(day, def, idx, k) {
+  const out = { sets: def.sets, kg: null, reps: def.min, sec: def.min, reason: '', tone: 'info' };
+  const fat = fatigued(day.id, k);
+  if (fat && idx >= 2 && def.sets > 2) { out.sets = def.sets - 1; out.fatigue = true; }
+  const hist = history(def.id, k), last = hist[0];
+  if (!last) { out.reason = def.type === 'bwonly' || def.type === 'time' ? 'Buổi đầu: làm đúng kỹ thuật, ghi lại để app so sánh.' : 'Buổi đầu: chọn mức tạ còn dư 2–3 reps.'; return out; }
+  const done = last.sets, bwNow = bodyWeight(k);
+  const allTop = done.length >= def.sets && done.every(s => (def.type === 'time' ? s.sec : s.reps) >= def.max);
+  if (def.type === 'w') {
+    const w = Math.max(...done.map(s => s.kg || 0));
+    if (allTop) { out.kg = w + def.inc; out.reps = def.min; out.reason = `Đủ ${def.max} reps ở mọi set → thêm ${def.inc} kg`; out.tone = 'up'; }
+    else { out.kg = w; out.reps = Math.min(def.max, Math.min(...done.map(s => s.reps || def.min)) + 1); out.reason = 'Giữ mức tạ, cố thêm 1 rep mỗi set'; }
+  } else if (def.type === 'bw') {
+    const w = Math.max(...done.map(s => s.kg || 0)), prevTotal = last.bw + w;
+    let add = w;
+    const lost = last.bw - bwNow;
+    if (lost >= 0.3) { add = Math.max(w, round(prevTotal - bwNow, 0.5)); out.reason = `Bạn nhẹ hơn ${fmt(lost, 1)} kg → thêm ${fmt(add - w, 1)} kg để giữ tổng tải ${fmt(prevTotal, 1)} kg`; out.tone = 'adj'; }
+    if (allTop) { add += def.inc; out.reason = (out.reason ? out.reason + '; ' : '') + `đủ ${def.max} reps → +${fmt(def.inc, 2)} kg`; out.tone = 'up'; }
+    out.kg = add; out.reps = allTop ? def.min : Math.min(def.max, Math.min(...done.map(s => s.reps || def.min)) + 1);
+    if (!out.reason) out.reason = 'Giữ tạ thêm, cố thêm 1 rep';
+  } else if (def.type === 'time') {
+    const avg = Math.round(done.reduce((s, x) => s + (x.sec || 0), 0) / done.length);
+    out.sec = allTop ? avg + 5 : Math.max(def.min, avg); out.reason = allTop ? 'Đạt mục tiêu → thêm 5 giây' : 'Giữ thời gian, giữ đúng kỹ thuật'; if (allTop) out.tone = 'up';
+  } else {
+    out.reps = Math.max(def.min, Math.round(done.reduce((s, x) => s + (x.reps || 0), 0) / done.length)); out.reason = 'Giữ chất lượng từng rep';
+  }
+  if (fat && idx >= 2 && def.sets > 2) { out.reason += (out.reason ? ' · ' : '') + 'bớt 1 set (2 buổi gần nhất rất nặng, reps giảm)'; out.tone = 'down'; }
+  return out;
+}
+
+/* ---------- check-in tuần ---------- */
+function strengthDrop() {
+  let dropped = 0;
+  for (const def of mainDefs()) {
+    const s = e1rmSeries(def); if (s.length < 3) continue;
+    const recent = s.slice(-2).reduce((a, x) => a + x.v, 0) / Math.min(2, s.length), best = Math.max(...s.slice(0, -2).map(x => x.v));
+    if (recent < best * 0.95) dropped++;
+  }
+  return dropped >= 2;
+}
+function lastCheckin() { return S.checkins.length ? S.checkins[S.checkins.length - 1] : null; }
+function checkinDue(k = today()) {
+  const lc = lastCheckin(); const base = lc ? lc.d : S.profile.startDate;
+  return diffDays(base, k) >= 7;
+}
+function macrosFor(kcal, bw) {
+  const p = clamp(Math.round(2.0 * bw), 100, 260), f = Math.round(0.9 * bw);
+  return { kcal, p, f, c: Math.max(0, Math.round((kcal - 4 * p - 9 * f) / 4)) };
+}
+function computeCheckin(k = today()) {
+  const P = S.profile, tr = weightTrend(k);
+  const days = []; for (let i = 0; i < 7; i++) days.push(addDays(k, -i));
+  const logged = days.filter(fullDay), wN = avgWeight(addDays(k, -6), k).n;
+  const res = { ok: false, d: k, need: [] };
+  if (wN < 3) res.need.push(`Cân thêm ${3 - wN} lần trong 7 ngày qua`);
+  if (logged.length < 4) res.need.push(`Ghi đủ ăn thêm ${4 - logged.length} ngày`);
+  if (tr.ratePct == null && wN >= 3) res.need.push('Cần thêm vài ngày dữ liệu để biết xu hướng');
+  if (res.need.length) return res;
+  res.ok = true;
+  const bw = tr.cur, target = -P.ratePct, act = tr.ratePct;
+  const err = act - target; // dương = đang giảm chậm hơn mục tiêu
+  const errKg = err / 100 * bw;
+  const intake = logged.reduce((s, d) => s + dayTotals(d).kcal, 0) / logged.length;
+  const lc = lastCheckin();
+  const notes = []; let dk = 0, dwalk = 0;
+  if (Math.abs(err) <= 0.15) notes.push('Đúng tốc độ mục tiêu. Giữ nguyên kế hoạch.');
+  else if (err > 0.15) {
+    if (lc && lc.err > 0.15) { dk = -clamp(round(errKg * 1100 * 0.5, 25), 50, 150); notes.push('Hai tuần liên tiếp giảm chậm hơn mục tiêu → giảm calo.'); }
+    else { dwalk = 10; notes.push('Giảm chậm hơn mục tiêu. Thử tăng đi bộ trước khi cắt calo.'); }
+  } else {
+    if (err < -0.3 || act < -1.0) { dk = clamp(round(Math.abs(errKg) * 1100 * 0.5, 25), 50, 150); notes.push('Đang giảm nhanh hơn cần thiết, dễ mất cơ → tăng calo.'); }
+    else notes.push('Giảm nhanh hơn mục tiêu một chút, chưa cần chỉnh.');
+  }
+  if (strengthDrop()) { if (dk < 0) dk = 0; if (dk === 0 && dwalk === 0) dk = 100; notes.push('Sức mạnh các bài chính đang tụt → không cắt thêm' + (dk > 0 ? ', tăng calo để hồi phục.' : '.')); dwalk = 0; }
+  const floor = P.sex === 'f' ? 1200 : 1500;
+  let kcal = P.kcal + dk;
+  if (kcal < floor) { kcal = floor; notes.push(`Chạm sàn an toàn ${floor} kcal. Cân nhắc nghỉ diet 1–2 tuần (ăn ở mức duy trì).`); }
+  res.err = err; res.act = act; res.target = target; res.bw = bw; res.intake = intake; res.logged = logged.length;
+  res.kcalBefore = P.kcal; res.kcalAfter = kcal; res.dWalk = dwalk; res.walkBefore = P.walk; res.walkAfter = P.walk + dwalk;
+  res.macros = macrosFor(kcal, bw); res.notes = notes;
+  return res;
+}
+function applyCheckin(c) {
+  const P = S.profile;
+  P.kcal = c.macros.kcal; P.protein = c.macros.p; P.fat = c.macros.f; P.carb = c.macros.c; P.walk = c.walkAfter;
+  S.checkins.push({ d: c.d, err: c.err, act: c.act, kcalBefore: c.kcalBefore, kcalAfter: c.kcalAfter, walk: c.walkAfter, notes: c.notes });
+  save();
+}
+
+/* ---------- gợi ý bữa ăn ---------- */
+const MEAL_W = { 'Sáng': 1, 'Trưa': 1.2, 'Phụ': 0.5, 'Tối': 1.2 };
+function nextMeal(k = today()) {
+  const h = new Date().getHours(); let start = h < 10 ? 0 : h < 14 ? 1 : h < 17 ? 2 : 3;
+  for (let i = start; i < 4; i++) if (!mealTotals(k, MEALS[i]).kcal) return MEALS[i];
+  return null;
+}
+function suggestMeals(k = today()) {
+  const P = S.profile, t = dayTotals(k), meal = nextMeal(k); if (!meal) return { meal: null, list: [] };
+  const left = MEALS.slice(MEALS.indexOf(meal)).filter(m => !mealTotals(k, m).kcal && MEAL_W[m]);
+  const sumW = left.reduce((s, m) => s + MEAL_W[m], 0) || 1;
+  const remK = Math.max(0, P.kcal - t.kcal), remP = Math.max(0, P.protein - t.p);
+  const budget = remK * MEAL_W[meal] / sumW, pT = remP * MEAL_W[meal] / sumW;
+  const foods = allFoods(), prots = foods.filter(f => f.per100.p >= 12 && f.state !== 'sống'), carbs = foods.filter(f => f.group === 'Tinh bột' && f.state !== 'sống'), veg = foods.filter(f => f.group === 'Rau củ');
+  const list = [];
+  for (const pr of prots) {
+    const gp = clamp(round(pT / pr.per100.p * 100, 10), 80, pr.maxG || 300);
+    let rest = budget - pr.per100.kcal * gp / 100; const items = [{ foodId: pr.id, g: gp }]; let kc = pr.per100.kcal * gp / 100, pp = pr.per100.p * gp / 100;
+    if (veg.length) { items.push({ foodId: veg[0].id, g: 100 }); rest -= veg[0].per100.kcal; kc += veg[0].per100.kcal; }
+    if (carbs.length && rest > 60) { const c = carbs[0], gc = clamp(round(rest / c.per100.kcal * 100, 10), 50, 400); items.push({ foodId: c.id, g: gc }); kc += c.per100.kcal * gc / 100; pp += c.per100.p * gc / 100; }
+    const score = Math.abs(kc - budget) / Math.max(budget, 1) + (pT > 5 ? Math.abs(pp - pT) / pT * 0.6 : 0);
+    list.push({ items, kcal: kc, p: pp, fit: clamp(Math.round(100 - score * 100), 0, 100) });
+  }
+  list.sort((a, b) => b.fit - a.fit);
+  return { meal, budget, list: list.slice(0, 4) };
+}
+
+/* ---------- vi chất ---------- */
+function microSummary(k) {
+  const t = dayTotals(k), out = MICROS.map(m => ({ m, v: t.micro[m.k] || 0, pct: Math.round((t.micro[m.k] || 0) / m.t * 100) }));
+  const ok = out.filter(x => x.m.max ? x.v > 0 && x.pct <= 100 : x.pct >= 100).length;
+  return { rows: out, ok, t };
+}
+
+/* ---------- sprint 20 ngày ---------- */
+function sprintInfo(k = today()) {
+  const P = S.profile, start = P.sprintStart, n = diffDays(start, k) + 1, over = n > 20;
+  const days = []; for (let i = 0; i < 20; i++) days.push(addDays(start, i));
+  const past = days.filter(d => d <= k), planned = days.filter(d => programDay(d)), plannedPast = planned.filter(d => d <= k);
+  return { start, n: clamp(n, 1, 20), over, days, planned: planned.length, plannedPast: plannedPast.length, done: plannedPast.filter(workoutDone).length, logged: past.filter(fullDay).length, pastN: past.length,
+    goalW: P.startW20 - P.startW20 * P.ratePct / 100 * (20 / 7), startW: P.startW20 };
+}
