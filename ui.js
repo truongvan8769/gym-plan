@@ -374,12 +374,13 @@ function settingsSheet() {
     <div class="col"><button class="btn ghost" data-a="backup">Sao lưu ra file</button><label class="btn ghost" style="cursor:pointer">Khôi phục từ file<input type="file" accept="application/json" id="f_restore" hidden></label><button class="btn bad" data-a="wipe">Xóa toàn bộ dữ liệu</button></div>`;
 }
 function onboardSheet() {
-  return `<h2>Chào mừng</h2><div class="small mut" style="margin-bottom:14px">Vài thông tin để app tính kế hoạch ban đầu. Bạn sửa lại được sau.</div>
-  <div class="field"><label>Tên (không bắt buộc)</label><input class="inp" id="o_n"></div>
-  <div class="grid2"><div class="field"><label>Cân nặng hôm nay (kg)</label><input class="inp" id="o_w" inputmode="decimal" placeholder="ví dụ 80"></div><div class="field"><label>Calo mục tiêu / ngày</label><input class="inp" id="o_k" inputmode="numeric" placeholder="ví dụ 2000"></div></div>
-  <div class="field"><label>Tốc độ giảm cân</label><div class="chips">${[[0.4, 'Chậm 0,4%'], [0.6, 'Vừa 0,6%'], [0.9, 'Nhanh 0,9%']].map(([v, t]) => `<button class="chip ${(U.ob || 0.6) === v ? 'on' : ''}" data-a="obRate" data-v="${v}">${t}</button>`).join('')}</div></div>
-  <div class="field"><label>Giới tính (để đặt mức calo tối thiểu an toàn)</label><div class="chips">${[['m', 'Nam'], ['f', 'Nữ']].map(([v, t]) => `<button class="chip ${(U.obs || 'm') === v ? 'on' : ''}" data-a="obSex" data-v="${v}">${t}</button>`).join('')}</div></div>
-  <button class="btn full" data-a="onboardOk">Bắt đầu</button>`;
+  const seg = (act, cur, list) => `<div class="seg">${list.map(([v, t, d]) => `<button class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-a="${act}" data-v="${v}"><b>${t}</b>${d ? `<span>${d}</span>` : ''}</button>`).join('')}</div>`;
+  return `<div class="ob"><div class="hello">${AV[0].svg}<h2>Chào mừng</h2><div class="mut">Vài thông tin để app tính kế hoạch ban đầu. Bạn sửa lại được sau.</div></div>
+  <div class="field"><label for="o_n">Tên (không bắt buộc)</label><input class="inp" id="o_n"></div>
+  <div class="grid2"><div class="field"><label for="o_w">Cân nặng (kg)</label><input class="inp" id="o_w" inputmode="decimal" placeholder="ví dụ 80"></div><div class="field"><label for="o_k">Calo mỗi ngày</label><input class="inp" id="o_k" inputmode="numeric" placeholder="ví dụ 2000"></div></div>
+  <div class="field"><label>Tốc độ giảm cân mỗi tuần</label>${seg('obRate', U.ob || 0.6, [[0.4, 'Chậm', '0,4%'], [0.6, 'Vừa', '0,6%'], [0.9, 'Nhanh', '0,9%']])}</div>
+  <div class="field"><label>Giới tính (để đặt mức calo tối thiểu an toàn)</label>${seg('obSex', U.obs || 'm', [['m', 'Nam'], ['f', 'Nữ']])}</div>
+  <button class="btn full" data-a="onboardOk">Bắt đầu</button></div>`;
 }
 
 /* =============== BÀI HỌC (full screen) =============== */
