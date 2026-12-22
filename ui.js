@@ -28,10 +28,6 @@ const fmtT = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.f
 const walkMin = k => (S.logs[k] ? S.logs[k].cardio : []).filter(c => c.name.startsWith('Đi bộ')).reduce((s, c) => s + c.min, 0);
 const sheetIs = t => U.sheet && U.sheet.type === t;
 
-function toast(msg) {
-  const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; $('#app').appendChild(el); setTimeout(() => el.remove(), 2600);
-}
-
 /* =============== TAB: TỔNG QUAN =============== */
 function topbar(title, sub) {
   return `<div class="top"><div class="t"><small>${esc(sub || '')}</small><b>${esc(title)}</b></div><button class="avatar" data-a="sheet" data-v="settings" aria-label="Cài đặt">${ic('gear')}</button></div>`;
@@ -122,6 +118,11 @@ function vNutri() {
   <button class="inp row" style="color:var(--mut);margin-bottom:6px;text-align:left" data-a="sheet" data-v="addFood" data-m="${sg.meal || MEALS[0]}">${ic('plus')} Tìm hoặc thêm món…</button>
   ${sgHTML}<h2>Các bữa</h2>${meals}${micro}`;
 }
+/* báo mốc một lần khi vừa ghi đủ ngày ăn */
+function foodCheer(msg) {
+  const l = L(U.date);
+  if (!l.fullCheer && fullDay(U.date)) { l.fullCheer = true; save(); cheer('ex', 'Đã ghi đủ ngày ăn!'); } else cheer('add', msg);
+}
 const shortName = f => f.name.replace(/ \(.*\)/, '');
 function suggestCard(sg) {
   const i = (U.sgi || 0) % sg.list.length, m = sg.list[i], added = sg.added || {};
@@ -139,7 +140,7 @@ function addFromSuggest(items) {
   if (!U.sg || U.sg.date !== k) U.sg = Object.assign(suggestMeals(k), { date: k, added: {} });
   for (const it of items) if (!U.sg.added[it.foodId]) { L(k).food.push({ meal: U.sg.meal, foodId: it.foodId, g: it.g }); U.sg.added[it.foodId] = true; }
   save(); render();
-  toast(items.length > 1 ? `Đã thêm vào bữa ${U.sg.meal.toLowerCase()}` : `Đã thêm ${shortName(food(items[0].foodId))} vào bữa ${U.sg.meal.toLowerCase()}`);
+  foodCheer(items.length > 1 ? `Đã thêm vào bữa ${U.sg.meal.toLowerCase()}` : `Đã thêm ${shortName(food(items[0].foodId))} vào bữa ${U.sg.meal.toLowerCase()}`);
 }
 /* ô khối lượng có nút −/+ và mức chọn nhanh */
 function gramField(f, g, label) {
@@ -228,40 +229,7 @@ function startWorkout(dayId) {
   const ex = {};
   day.ex.forEach((def, i) => { const sg = suggest(day, def, i, k); ex[def.id] = { sets: Array.from({ length: sg.sets }, () => ({ kg: sg.kg, reps: def.type === 'time' ? null : sg.reps, sec: def.type === 'time' ? sg.sec : null, done: false })), sug: { reason: sg.reason, tone: sg.tone }, name: def.name, type: def.type }; });
   L0.workout = { dayId, name: day.name, start: Date.now(), end: null, bw: bodyWeight(k), ex };
-  S.active = k; save(); U.sheet = null; U.session = true; U.rest = null; render();
-}
-function prevText(def, h, i) {
-  const s = h && h.sets[i]; if (!s) return '–';
-  if (def.type === 'time') return `${s.sec}s`;
-  if (def.type === 'bwonly') return `${s.reps}`;
-  return `${def.type === 'bw' && s.kg ? '+' : ''}${s.kg == null ? 0 : s.kg}×${s.reps}`;
-}
-function sessionHTML() {
-  const k = S.active, w = workoutOn(k); if (!w) return '';
-  const day = dayById(w.dayId);
-  const cards = day.ex.map((def, idx) => {
-    const x = w.ex[def.id]; if (!x) return '';
-    const h = history(def.id, k)[0];
-    const lbl = def.type === 'w' ? 'KG' : def.type === 'bw' ? 'THÊM KG' : '';
-    const rows = x.sets.map((s, i) => {
-      const kgCell = (def.type === 'w' || def.type === 'bw') ? `<input inputmode="decimal" data-i="set" data-ex="${def.id}" data-s="${i}" data-f="kg" value="${s.kg == null ? '' : s.kg}" placeholder="0">` : '<span class="mut">–</span>';
-      const rCell = def.type === 'time' ? `<input inputmode="numeric" data-i="set" data-ex="${def.id}" data-s="${i}" data-f="sec" value="${s.sec == null ? '' : s.sec}" placeholder="giây">` : `<input inputmode="numeric" data-i="set" data-ex="${def.id}" data-s="${i}" data-f="reps" value="${s.reps == null ? '' : s.reps}" placeholder="reps">`;
-      const restCell = `<input inputmode="numeric" data-i="set" data-ex="${def.id}" data-s="${i}" data-f="rest" value="${s.rest == null ? '' : s.rest}" placeholder="–">`;
-      return `<tr class="${s.done ? 'done' : ''}"><td class="n">${i + 1}</td><td class="pv">${prevText(def, h, i)}</td><td>${kgCell}</td><td>${rCell}</td><td>${restCell}</td><td><button class="setck" data-a="setDone" data-ex="${def.id}" data-s="${i}">${ic('check')}</button></td></tr>`;
-    }).join('');
-    const prevNote = lastNote(def.id, k);
-    return `<div class="ex"><div class="row sp"><h3>${esc(def.name)}</h3><button class="lnk small row" style="gap:4px;flex:none" data-a="editEx" data-v="${def.id}">${ic('edit')} Sửa</button></div>
-      <div class="small mut" style="margin-top:4px">${def.sets}×${repsTxt(def)} · nghỉ ${restTxt(def.rest)}</div>
-      ${def.tip ? `<div class="tiny" style="color:var(--warn);margin-top:2px">${esc(def.tip)}</div>` : ''}
-      ${x.sug.reason ? `<div class="sug ${x.sug.tone}">${esc(x.sug.reason)}</div>` : '<div style="height:8px"></div>'}
-      <table class="sets"><tr><th>SET</th><th>LẦN TRƯỚC</th><th>${lbl}</th><th>${def.type === 'time' ? 'GIÂY' : 'REPS'}</th><th>NGHỈ (s)</th><th></th></tr>${rows}</table>
-      <div class="row sp" style="margin-top:8px"><button class="lnk small" data-a="addSet" data-ex="${def.id}">+ Thêm set</button>${x.sets.length > 1 ? `<button class="lnk small" style="color:var(--mut)" data-a="delSet" data-ex="${def.id}">Bớt set</button>` : ''}</div>
-      ${prevNote ? `<div class="tiny mut" style="margin-top:10px">Ghi chú ${dmy(prevNote.k)}: ${esc(prevNote.note)}</div>` : ''}
-      <textarea class="note" rows="1" data-i="note" data-ex="${def.id}" placeholder="Ghi chú buổi này…">${esc(x.note || '')}</textarea></div>`;
-  }).join('');
-  const doneN = Object.values(w.ex).reduce((s, x) => s + x.sets.filter(t => t.done).length, 0), totN = Object.values(w.ex).reduce((s, x) => s + x.sets.length, 0);
-  return `<div class="overlay ${U.rest ? 'resting' : ''}"><div class="hd"><button class="back" data-a="minimize">${ic('l')}</button><div class="grow"><b>${esc(day.name)}</b><div class="small mut"><span id="sessT">${fmtT(Date.now() - w.start)}</span> · ${doneN}/${totN} set · cân nặng ${fmt(w.bw, 1)} kg</div></div><button class="btn sm" data-a="sheet" data-v="finish">Kết thúc</button></div>
-    <div class="bd">${cards}<button class="btn ghost full" data-a="editEx" data-v="">${ic('plus')} Thêm bài</button></div></div>`;
+  S.active = k; save(); U.sheet = null; U.session = true; U.rest = null; U.cur = null; render();
 }
 function finishSheet() {
   const k = S.active, w = workoutOn(k), day = dayById(w.dayId);
@@ -282,9 +250,9 @@ function finishWorkout() {
     x.sets = x.sets.filter(s => s.done || false);
     if (!x.sets.length && !x.note) delete w.ex[def.id];
   }
-  w.end = Date.now(); w.rpe = U.rpe; w.prs = prs; delete w.reopened; S.active = null; save();
+  w.end = Date.now(); w.rpe = U.rpe; w.prs = prs; delete w.reopened; delete w.cur; S.active = null; save();
   U.session = false; U.sheet = null; U.rest = null; render();
-  toast(prs.length ? `Xong buổi tập. Kỷ lục mới: ${prs.join(', ')}` : 'Đã lưu buổi tập');
+  cheer('win', prs.length ? `Xong buổi tập. Kỷ lục mới: ${prs.join(', ')}` : 'Xong buổi tập, làm tốt lắm!');
 }
 
 /* =============== SHEET =============== */
@@ -364,6 +332,7 @@ function settingsSheet() {
     <div class="field"><label>Tên hiển thị</label><input class="inp" id="s_n" value="${esc(P.name || '')}"></div>
     <div class="field"><label>Mục tiêu đi bộ (phút/ngày)</label><input class="inp" id="s_w" inputmode="numeric" value="${P.walk}"></div>
     <button class="btn full" data-a="settingsSave">Lưu</button>
+    <h2>Âm thanh và hiệu ứng</h2><div class="tgls">${fxToggles()}</div>
     <h2>Dữ liệu</h2><div class="small mut" style="margin-bottom:10px">Dữ liệu lưu trên máy này. Hãy sao lưu thường xuyên.</div>
     <div class="col"><button class="btn ghost" data-a="backup">Sao lưu ra file</button><label class="btn ghost" style="cursor:pointer">Khôi phục từ file<input type="file" accept="application/json" id="f_restore" hidden></label><button class="btn bad" data-a="wipe">Xóa toàn bộ dữ liệu</button></div>`;
 }
@@ -407,6 +376,7 @@ function render() {
   ly.innerHTML = (U.session && S.active ? sessionHTML() : '') + lessonHTML() + sheetHTML() + restHTML();
   const nbd = $('.overlay .bd', ly); if (nbd) nbd.scrollTop = bs;
   const nsh = $('.sheet', ly); if (nsh) nsh.scrollTop = shs;
+  $('#app').classList.toggle('noanim', calm()); placeSession();
 }
 
 /* =============== SỰ KIỆN =============== */
@@ -420,7 +390,7 @@ const ACT = {
   lesson: t => { U.lesson = { id: t.dataset.v, i: 0, sel: null }; render(); },
   lessonClose: () => { U.lesson = null; render(); },
   quizPick: t => { if (U.lesson.sel == null) { U.lesson.sel = +t.dataset.v; render(); } },
-  lessonNext: () => { const def = LESSONS.find(x => x.id === U.lesson.id); if (U.lesson.i >= def.slides.length - 1) { S.lessons[def.id] = true; save(); U.lesson = null; toast('Hoàn thành bài học'); } else { U.lesson.i++; U.lesson.sel = null; } render(); },
+  lessonNext: () => { const def = LESSONS.find(x => x.id === U.lesson.id); if (U.lesson.i >= def.slides.length - 1) { S.lessons[def.id] = true; save(); U.lesson = null; setTimeout(() => cheer('ex', 'Hoàn thành bài học')); } else { U.lesson.i++; U.lesson.sel = null; } render(); },
   sprintNew: () => { S.profile.sprintStart = today(); S.profile.startW20 = bodyWeight(); save(); render(); },
   /* tập */
   startW: t => startWorkout(t.dataset.v),
@@ -429,34 +399,36 @@ const ACT = {
   minimize: () => { U.session = false; render(); },
   discardWk: () => { if (confirm('Hủy buổi tập đang làm? Dữ liệu buổi này sẽ mất.')) { const w = workoutOn(S.active); if (w && !w.end) L(S.active).workout = null; S.active = null; U.session = false; U.rest = null; save(); render(); } },
   setDone: t => {
-    unlockAudio();
-    const w = workoutOn(S.active), def = allDefs().find(d => d.id === t.dataset.ex), s = w.ex[def.id].sets[+t.dataset.s];
-    if (!s.done) {
-      const need = def.type === 'time' ? s.sec : s.reps;
-      if (!need) { toast(def.type === 'time' ? 'Nhập số giây trước khi tích' : 'Nhập số reps trước khi tích'); return; }
-      if ((def.type === 'w') && (s.kg == null || s.kg === '')) { toast('Nhập mức tạ trước khi tích'); return; }
-      closeRest();
-      s.done = true; U.rest = { from: Date.now(), end: Date.now() + def.rest * 1000, ex: def.id, s: +t.dataset.s };
-    } else { s.done = false; delete s.rest; if (U.rest && U.rest.ex === def.id && U.rest.s === +t.dataset.s) U.rest = null; }
-    save(); render(); if (s.done) showNextSet(def.id);
+    const w = workoutOn(S.active), id = t.dataset.ex, i = +t.dataset.s, def = dayById(w.dayId).ex.find(d => d.id === id), x = w.ex[id], s = x.sets[i];
+    if (s.done) { s.done = false; delete s.rest; if (U.rest && U.rest.ex === id && U.rest.s === i) U.rest = null; U.cur = { ex: id, s: i }; save(); render(); return; }
+    if (Date.now() - (U.skipAt || 0) < 700) return; // chạm đúp
+    if (!(def.type === 'time' ? s.sec : s.reps)) return toast(def.type === 'time' ? 'Lướt chọn số giây trước' : 'Lướt chọn số reps trước');
+    if (def.type === 'w' && s.kg == null) return toast('Lướt chọn mức tạ trước');
+    closeRest();
+    s.done = true;
+    for (const n of x.sets.slice(i + 1)) if (!n.done) n.kg = s.kg; // set sau dùng luôn mức tạ vừa tập
+    U.pop = { ex: id, s: i };
+    const next = nextSet(id), exDone = x.sets.every(n => n.done);
+    U.rest = next ? { from: Date.now(), end: Date.now() + def.rest * 1000, ex: id, s: i } : null;
+    U.cur = next ? { ex: next.def.id, s: next.i } : { ex: id, s: i };
+    save(); render();
+    if (exDone) cheer('ex', next ? `Xong ${shortEx(def)}. Tới ${shortEx(next.def)}` : 'Xong hết các bài!'); else cheer('set');
   },
-  addSet: t => { const w = workoutOn(S.active), x = w.ex[t.dataset.ex], l = x.sets[x.sets.length - 1] || { kg: null, reps: null, sec: null }; x.sets.push({ kg: l.kg, reps: l.reps, sec: l.sec, done: false }); save(); render(); },
-  delSet: t => { const x = workoutOn(S.active).ex[t.dataset.ex]; if (x.sets.length > 1) x.sets.pop(); save(); render(); },
   rpe: t => { U.rpe = +t.dataset.v; render(); },
   finishOk: () => { U.rest = null; finishWorkout(); },
   restAdd: t => { if (U.rest) { U.rest.end += +t.dataset.v * 1000; render(); } },
-  restSkip: () => { const ex = U.rest && U.rest.ex; closeRest(); render(); if (ex) showNextSet(ex); },
+  restSkip: () => { if (U.rest && Date.now() - U.rest.from < 700) return; /* chạm đúp */ U.skipAt = Date.now(); const ex = U.rest && U.rest.ex; closeRest(); const c = curSel(), n = nextSet(ex); if (n && (!c || c.s.done)) U.cur = { ex: n.def.id, s: n.i }; render(); },
   /* ghi nhận */
-  weightOk: () => { const v = num($('#f_w').value); if (!v || v < 30 || v > 250) return toast('Cân nặng chưa hợp lệ'); setWeight(today(), v); save(); U.sheet = null; render(); toast(`Đã ghi ${fmt(v, 1)} kg`); },
-  sleepOk: () => { const v = num($('#f_s').value); if (v == null || v < 0 || v > 24) return toast('Giờ ngủ chưa hợp lệ'); L(today()).sleep = v; save(); U.sheet = null; render(); },
+  weightOk: () => { const v = num($('#f_w').value); if (!v || v < 30 || v > 250) return toast('Cân nặng chưa hợp lệ'); setWeight(today(), v); save(); U.sheet = null; render(); cheer('add', `Đã ghi ${fmt(v, 1)} kg`); },
+  sleepOk: () => { const v = num($('#f_s').value); if (v == null || v < 0 || v > 24) return toast('Giờ ngủ chưa hợp lệ'); L(today()).sleep = v; save(); U.sheet = null; render(); cheer('add', `Đã ghi ${fmt(v, 1)} giờ ngủ`); },
   cardioPick: t => { U.sheet.pick = t.dataset.v; render(); },
-  cardioOk: () => { const m = num($('#f_m').value); if (!m || m <= 0) return toast('Nhập số phút'); L(today()).cardio.push({ name: U.sheet.pick, min: Math.round(m) }); save(); U.sheet = { type: 'cardio' }; render(); toast('Đã thêm hoạt động'); },
+  cardioOk: () => { const m = num($('#f_m').value); if (!m || m <= 0) return toast('Nhập số phút'); L(today()).cardio.push({ name: U.sheet.pick, min: Math.round(m) }); save(); U.sheet = { type: 'cardio' }; render(); cheer('add', 'Đã thêm hoạt động'); },
   cardioDel: t => { L(today()).cardio.splice(+t.dataset.v, 1); save(); render(); },
   /* ăn uống */
   foodMeal: t => { U.sheet.meal = t.dataset.v; keepGrams(); render(); },
   foodPick: t => { U.sheet.pick = t.dataset.v; U.sheet.g = t.dataset.g ? +t.dataset.g : lastGrams(t.dataset.v); render(); },
   foodBack: () => { U.sheet.pick = null; render(); },
-  foodAddOk: () => { const g = num($('#f_g').value); if (!g || g <= 0) return toast('Nhập khối lượng'); L(U.date).food.push({ meal: U.sheet.meal, foodId: U.sheet.pick, g }); U.sg = null; save(); U.sheet = { type: 'addFood', meal: U.sheet.meal }; render(); toast('Đã thêm món'); },
+  foodAddOk: () => { const g = num($('#f_g').value); if (!g || g <= 0) return toast('Nhập khối lượng'); L(U.date).food.push({ meal: U.sheet.meal, foodId: U.sheet.pick, g }); U.sg = null; save(); U.sheet = { type: 'addFood', meal: U.sheet.meal }; render(); foodCheer('Đã thêm món'); },
   editMeal: t => { U.sheet.meal = t.dataset.v; const g = $('#f_g'); if (g) U.sheet.g = g.value; render(); },
   foodEditOk: () => { const e = L(U.date).food[U.sheet.i], g = num($('#f_g').value); if (!g || g <= 0) return toast('Nhập khối lượng'); e.g = g; if (U.sheet.meal) e.meal = U.sheet.meal; save(); U.sheet = null; render(); },
   foodDel: () => { L(U.date).food.splice(U.sheet.i, 1); U.sg = null; save(); U.sheet = null; render(); },
@@ -465,14 +437,14 @@ const ACT = {
   sgNext: () => { U.sgi = (U.sgi || 0) + 1; render(); },
   sgOne: t => addFromSuggest([{ foodId: t.dataset.v, g: +t.dataset.g }]),
   sgAll: () => { const sg = U.sg && U.sg.date === U.date ? U.sg : suggestMeals(U.date); addFromSuggest(sg.list[(U.sgi || 0) % sg.list.length].items); },
-  quickAdd: t => { const id = t.dataset.v, g = lastGrams(id); L(U.date).food.push({ meal: U.sheet.meal || MEALS[0], foodId: id, g }); U.sg = null; save(); render(); toast(`Đã thêm ${g} g ${shortName(food(id))}`); },
+  quickAdd: t => { const id = t.dataset.v, g = lastGrams(id); L(U.date).food.push({ meal: U.sheet.meal || MEALS[0], foodId: id, g }); U.sg = null; save(); render(); foodCheer(`Đã thêm ${g} g ${shortName(food(id))}`); },
   itemDel: t => { L(U.date).food.splice(+t.dataset.v, 1); U.sg = null; save(); render(); },
   gramStep: t => setGrams(Math.max(0, (num($('#f_g').value) || 0) + +t.dataset.v)),
   gramSet: t => setGrams(+t.dataset.v),
   /* kế hoạch */
-  checkinApply: () => { const c = computeCheckin(); if (c.ok) { applyCheckin(c); U.sheet = null; render(); toast('Đã cập nhật kế hoạch'); } },
+  checkinApply: () => { const c = computeCheckin(); if (c.ok) { applyCheckin(c); U.sheet = null; render(); cheer('ex', 'Đã cập nhật kế hoạch'); } },
   checkinKeep: () => { const c = computeCheckin(); if (c.ok) { S.checkins.push({ d: c.d, err: c.err, act: c.act, kcalBefore: c.kcalBefore, kcalAfter: c.kcalBefore, walk: S.profile.walk, notes: ['Giữ nguyên kế hoạch tuần này.'] }); save(); } U.sheet = null; render(); },
-  paceSet: t => { S.profile.ratePct = +t.dataset.v; save(); U.sheet = null; render(); toast('Đã đổi tốc độ'); },
+  paceSet: t => { S.profile.ratePct = +t.dataset.v; save(); U.sheet = null; render(); cheer('add', 'Đã đổi tốc độ'); },
   settingsSave: () => { const P = S.profile, v = id => num($(id).value); P.kcal = v('#s_k') || P.kcal; P.protein = v('#s_p') || P.protein; P.carb = v('#s_c') || P.carb; P.fat = v('#s_f') || P.fat; P.walk = v('#s_w') || P.walk; P.name = $('#s_n').value.trim(); save(); U.sheet = null; render(); toast('Đã lưu'); },
   backup: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = `gymplan-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
   wipe: () => { if (confirm('Xóa toàn bộ dữ liệu trên máy này? Không thể hoàn tác.') && confirm('Chắc chắn xóa hết?')) { localStorage.removeItem(KEY); S = fresh(); U.sheet = null; render(); } },
@@ -498,9 +470,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target, i = t.dataset && t.dataset.i; if (!i) return;
-  if (i === 'set') { const w = workoutOn(S.active); if (!w) return; const s = w.ex[t.dataset.ex].sets[+t.dataset.s]; s[t.dataset.f] = t.value === '' ? null : num(t.value); save(); }
-  else if (i === 'note') { const w = workoutOn(S.active); if (!w) return; w.ex[t.dataset.ex].note = t.value; save(); }
-  else if (i === 'exf') { U.sheet.d[t.dataset.f] = t.value; }
+  if (i === 'note') { const w = workoutOn(S.active); if (!w) return; w.ex[t.dataset.ex].note = t.value; save(); }
+  else if (i === 'exf') { U.sheet.d[t.dataset.f] = t.value; const g = $('#exsug'); if (g && t.dataset.f === 'name') g.innerHTML = exSuggestHTML(t.value); }
   else if (i === 'dayName') { if (!t.value.trim()) return; ensureProgram(); dayById(t.dataset.id).name = t.value.trim(); save(); }
   else if (i === 'foodSearch') { U.sheet.q = t.value; const q = t.value.toLowerCase().trim(); $('#foodlist').innerHTML = foodListHTML(allFoods().filter(f => !q || f.name.toLowerCase().includes(q))); }
   else if (i === 'foodPrev') { const f = food(t.dataset.id); $('#prev').textContent = foodPrev(f, t.value); }
