@@ -95,6 +95,8 @@ const MICROS = [
   { k: 'b9', n: 'Folate (B9)', u: 'µg', t: 400, g: 'Vitamin' },
   { k: 'b12', n: 'Vitamin B12', u: 'µg', t: 2.4, g: 'Vitamin' },
 ];
+/* mức của nữ 19–50 tuổi, chỉ ghi những chất khác nam (DRI) */
+const MICRO_F = { k: 2600, mg: 310, fe: 18, zn: 8, mn: 1.8, va: 700, vc: 75, vk: 90, b1: 1.1, b2: 1.1, b3: 14 };
 const MICRO_KEYS = MICROS.map(m => m.k);
 
 /* Món ăn: per100 = calo, đạm, carb, béo trên 100 g (đúng trạng thái đã ghi: sống/chín).

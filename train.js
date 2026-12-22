@@ -49,7 +49,7 @@ function syncActive(dayId, newKgFor, resize) { // resize: id bài vừa đổi s
 /* =============== XEM TRƯỚC MỘT BUỔI =============== */
 function previewSheet(id) {
   const day = dayById(id); if (!day) return '';
-  const k = today(), act = activeWorkout(), resume = act && act.dayId === id;
+  const k = today(), act = activeWorkout(), resume = act && act.dayId === id && S.active === k;
   const items = day.ex.map((def, i) => {
     const sg = suggest(day, def, i, k), last = history(def.id, k)[0], note = lastNote(def.id, '9999-12-31');
     return `<div class="it" data-a="exHist" data-v="${def.id}"><div class="grow"><b>${esc(def.name)}</b>
@@ -61,6 +61,13 @@ function previewSheet(id) {
   return `<h2>${esc(day.name)}</h2><div class="small mut">${esc(day.tag)} · ${day.ex.length} bài · ${estMinutes(day)} phút</div>
     <div class="row" style="margin:14px 0 6px"><button class="btn grow" data-a="${resume ? 'openSession' : 'startW'}" data-v="${day.id}">${ic('play')} ${resume ? 'Tiếp tục ghi' : 'Tập và ghi lại'}</button><button class="btn ghost" data-a="editDay" data-v="${day.id}">${ic('edit')} Sửa</button></div>
     <div class="list">${items || '<div class="empty">Buổi này chưa có bài. Bấm Sửa để thêm.</div>'}</div>`;
+}
+
+/* chọn buổi để ghi bù cho một ngày cũ */
+function backSheet(k) {
+  const pd = programDay(k), list = days().slice().sort((a, b) => (b === pd) - (a === pd) || DAY_ORDER.indexOf(a.dow) - DAY_ORDER.indexOf(b.dow));
+  return `<h2>Ghi bù ${DOW_FULL[dowOf(k)]}, ${dmy(k)}</h2><div class="small mut" style="margin-bottom:8px">Hôm đó bạn tập buổi nào?</div>
+    <div class="list">${list.map(d => `<div class="it" data-a="startW" data-v="${d.id}" data-k="${k}"><div class="ico">${ic('dumb')}</div><div class="grow"><b>${esc(d.name)}</b><div class="small mut">${esc(d.tag)} · ${d.ex.length} bài${d === pd ? ' · đúng lịch hôm đó' : ''}</div></div>${ic('r', 'mut')}</div>`).join('')}</div>`;
 }
 
 /* =============== SỬA BUỔI =============== */
@@ -155,7 +162,7 @@ function logSheet(date) {
     return `<div class="card" style="margin-bottom:8px;padding:12px 14px"><b>${esc(x.name || (def && def.name) || id)}</b>${logBlock(type, sets)}${x.note ? `<div class="sug" style="margin-bottom:0">${esc(x.note)}</div>` : ''}</div>`;
   }).join('');
   const feel = w.rpe >= 9 ? 'rất nặng' : w.rpe <= 6 ? 'nhẹ nhàng' : 'vừa sức';
-  return `<h2>${esc(w.name || (day && day.name) || 'Buổi tập')}</h2><div class="small mut" style="margin-bottom:12px">${dmy(date)} · ${Math.round((w.end - w.start) / 60000)} phút · ${feel}</div>
+  return `<h2>${esc(w.name || (day && day.name) || 'Buổi tập')}</h2><div class="small mut" style="margin-bottom:12px">${dmy(date)} · ${w.back ? 'ghi bù' : Math.round((w.end - w.start) / 60000) + ' phút'} · ${feel}</div>
     ${blocks || '<div class="empty">Buổi này chưa ghi set nào.</div>'}
     ${day ? `<button class="btn full" data-a="reopen" data-v="${date}">${ic('edit')} Sửa lại buổi này</button>
     <button class="btn ghost full" style="margin-top:10px" data-a="preview" data-v="${day.id}">Xem lịch buổi này</button>` : ''}`;
@@ -246,7 +253,7 @@ function pillsHTML(c) {
 function sessionHTML() {
   const w = workoutOn(S.active); if (!w) return '';
   const c = curSel(), all = Object.values(w.ex).flatMap(x => x.sets), doneN = all.filter(s => s.done).length;
-  const head = `<div class="hd"><button class="back" data-a="minimize" aria-label="Thu nhỏ">${ic('l')}</button><div class="grow"><b>${esc(w.name || '')}</b><div class="small mut"><span id="sessT">${fmtT(Date.now() - w.start)}</span> · ${doneN}/${all.length} set</div></div><button class="btn ghost sm" data-a="sheet" data-v="finish">Kết thúc</button></div>${bar(all.length ? doneN / all.length * 100 : 0, 'ok')}`;
+  const head = `<div class="hd"><button class="back" data-a="minimize" aria-label="Thu nhỏ">${ic('l')}</button><div class="grow"><b>${esc(w.name || '')}</b><div class="small mut">${w.back ? `Ghi bù ${dmy(S.active)}` : `<span id="sessT">${fmtT(Date.now() - w.start)}</span>`} · ${doneN}/${all.length} set</div></div><button class="btn ghost sm" data-a="sheet" data-v="finish">Kết thúc</button></div>${bar(all.length ? doneN / all.length * 100 : 0, 'ok')}`;
   if (!c) return `<div class="overlay">${head}<div class="bd"><div class="empty">Buổi này chưa có bài.</div><button class="btn ghost full" data-a="editEx" data-v="">${ic('plus')} Thêm bài</button></div></div>`;
   const { def, x, i, s, day } = c, strip = day.ex.filter(d => w.ex[d.id]).map(d => {
     const y = w.ex[d.id], ok = y.sets.every(t => t.done);
@@ -260,7 +267,7 @@ function sessionHTML() {
   if (hasKg(def.type)) W.push(wheel('s_kg', def.type === 'bw' ? 'ĐEO THÊM KG' : 'KG', kgRange(def), s.kg, edit('kg')));
   if (def.type === 'time') W.push(wheel('s_sec', 'GIÂY', range(5, 180, 5), s.sec, edit('sec'), { int: 1, min: 1, max: 3600 }));
   else W.push(wheel('s_reps', 'REPS', range(1, 40, 1), s.reps, edit('reps'), { int: 1, min: 1, max: 200 }));
-  if (s.done) W.push(wheel('s_rest', 'ĐÃ NGHỈ', range(0, 600, 5), s.rest, edit('rest'), { int: 1, max: 900, show: v => v == null ? '–' : restTxt(v) }));
+  if (s.done && !w.back) W.push(wheel('s_rest', 'ĐÃ NGHỈ', range(0, 600, 5), s.rest, edit('rest'), { int: 1, max: 900, show: v => v == null ? '–' : restTxt(v) }));
   const finished = doneN === all.length;
   const main = finished ? `<button class="btn full" data-a="sheet" data-v="finish">${ic('check')} Kết thúc buổi tập</button>`
     : s.done ? '<button class="btn full" data-a="selNext">Tới set tiếp theo</button>'
@@ -356,6 +363,8 @@ const TRAIN_ACT = {
     day.ex = day.ex.filter(d => d.id !== s.exId); save(); syncActive(day.id); leaveEditor();
   },
   exHist: t => { U.sheet = { type: 'exHist', exId: t.dataset.v, dayId: U.sheet.id }; render(); },
+  back: t => { U.sheet = { type: 'back', date: t.dataset.v }; render(); },
+  weekShift: t => { U.wk = Math.min(0, (U.wk || 0) + +t.dataset.v); render(); },
   log: t => { U.sheet = { type: 'log', date: t.dataset.v }; render(); },
   reopen: t => {
     const date = t.dataset.v, w = workoutOn(date);

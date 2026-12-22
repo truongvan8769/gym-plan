@@ -47,7 +47,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .btn.ghost { background: transparent; border: 1.5px solid var(--acc); color: var(--acc); }
 .btn.sm { padding: 8px 14px; font-size: 14px; } .btn.bad { background: transparent; border: 1.5px solid #5a2a35; color: var(--bad); }
 .btn[disabled] { opacity: .4; pointer-events: none; }
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; background: var(--card2); color: var(--text); font-size: 14px; border: 1px solid var(--line); }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 13px; border-radius: 999px; background: var(--card2); color: var(--text); font-size: 14px; border: 1px solid var(--line); }
 .chip.on { background: var(--acc); color: #06142e; border-color: var(--acc); font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #22345f; color: var(--acc); }
@@ -146,7 +146,10 @@ button.sp.pop { animation: pop .45s ease-out; }
 .have { background: var(--card); border-radius: 16px; padding: 12px 14px 4px; margin-bottom: 12px; }
 .have .frow { border-bottom: 0; border-top: 1px solid var(--line); padding: 6px 0; }
 .have .frow:first-of-type { margin-top: 8px; }
-.have .del { width: 34px; height: 34px; border-radius: 10px; color: var(--mut); display: grid; place-items: center; flex: none; }
+.list .del { width: 40px; height: 40px; border-radius: 10px; color: var(--mut); display: grid; place-items: center; flex: none; }
+.gchips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -4px 8px; padding: 2px 4px; scrollbar-width: none; } .gchips::-webkit-scrollbar { display: none; } .gchips .chip { flex: none; }
+.datebar { margin-bottom: 14px; } .wknav { margin: 6px 0 12px; }
+.have .del { width: 40px; height: 40px; border-radius: 10px; color: var(--mut); display: grid; place-items: center; flex: none; }
 .stepper { display: flex; gap: 8px; } .stepper .inp { text-align: center; font-size: 22px; font-weight: 700; min-width: 0; }
 .stepper button { width: 54px; border-radius: 14px; background: var(--card2); font-size: 24px; flex: none; }
 .note { display: block; width: 100%; margin-top: 8px; background: #0f1830; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font: inherit; color: inherit; resize: vertical; }

@@ -19,14 +19,36 @@ const dmy = k => { const [y, m, d] = k.split('-'); return `${d}/${m}`; };
 
 /* ---------- lưu trữ ---------- */
 function fresh() { return { v: 1, profile: null, weights: [], logs: {}, custom: [], lessons: {}, checkins: [], active: null, program: null }; }
-function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.v ? Object.assign(fresh(), s) : fresh(); } catch (e) { return fresh(); } }
-let S = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn('save', e); } }
+function load() {
+  const raw = localStorage.getItem(KEY);
+  try { const s = JSON.parse(raw); return s && s.v ? Object.assign(fresh(), s) : fresh(); }
+  catch (e) { if (raw) try { localStorage.setItem(KEY + '.hong', raw); } catch (x) { } return fresh(); } // đọc không được thì giữ bản gốc, không ghi đè mất
+}
+let S = load(), saveFail = false;
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); saveFail = false; } catch (e) { console.warn('save', e); if (!saveFail && typeof toast === 'function') toast('Máy không lưu được dữ liệu. Hãy sao lưu ra file ngay.'); saveFail = true; } }
 function L(k) { return S.logs[k] || (S.logs[k] = { food: [], cardio: [], sleep: null, workout: null }); }
 
 /* ---------- món ăn & dinh dưỡng ---------- */
-const allFoods = () => FOODS.concat(S.custom);
-const food = id => allFoods().find(f => f.id === id);
+const allFoods = () => S.custom.filter(f => !f.hidden).concat(FOODS);
+const FOOD_BY_ID = new Map(FOODS.map(f => [f.id, f]));
+const food = id => FOOD_BY_ID.get(id) || S.custom.find(f => f.id === id); // món đã xóa vẫn tìm được để ngày cũ còn đủ calo
+/* tìm không cần gõ dấu; có gõ dấu thì ưu tiên đúng dấu */
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+function searchFoods(q, group) {
+  q = (q || '').toLowerCase().normalize('NFC').trim();
+  const pool = allFoods().filter(f => !group || (group === 'mine' ? f.id[0] === 'c' && S.custom.includes(f) : f.group === group));
+  if (!q) return pool;
+  const p = plain(q), ws = p.split(/\s+/), out = [];
+  for (const f of pool) {
+    const n = f.name.toLowerCase().normalize('NFC'), m = plain(n);
+    if (!ws.every(w => m.includes(w))) continue;
+    const pad = ' ' + n.replace(/[^\p{L}\p{N}%]+/gu, ' ') + ' ', pm = plain(pad);
+    const exact = q !== p && n.includes(q);
+    out.push({ f, exact, s: (pad.startsWith(' ' + q + ' ') ? 0 : pad.includes(' ' + q + ' ') ? 1 : pm.startsWith(' ' + p) ? 2 : pm.includes(' ' + p + ' ') ? 3 : pm.includes(' ' + p) ? 4 : 5) });
+  }
+  const only = out.some(x => x.exact) ? out.filter(x => x.exact) : out;
+  return only.sort((a, b) => a.s - b.s).map(x => x.f);
+}
 
 function dayTotals(k) {
   const t = { kcal: 0, p: 0, c: 0, f: 0, fiber: 0, micro: {}, withMicro: 0, noMicro: 0, partial: 0 };
@@ -35,7 +57,7 @@ function dayTotals(k) {
     const f = food(e.foodId); if (!f) continue;
     const m = e.g / 100, p = f.per100;
     t.kcal += p.kcal * m; t.p += p.p * m; t.c += p.c * m; t.f += p.f * m; t.fiber += (p.fiber || 0) * m;
-    if (f.micro) { t.withMicro++; if (Object.keys(f.micro).length < MICROS.length) t.partial++; for (const key in f.micro) t.micro[key] = (t.micro[key] || 0) + f.micro[key] * m; } else if (!f.skipMicro) t.noMicro++;
+    if (f.micro) { t.withMicro++; if (Object.keys(f.micro).length < MICROS.length || (f.noMicroIng && f.noMicroIng.length)) t.partial++; for (const key in f.micro) t.micro[key] = (t.micro[key] || 0) + f.micro[key] * m; } else if (!f.skipMicro) t.noMicro++;
   }
   return t;
 }
@@ -44,7 +66,8 @@ const mealTotals = (k, meal) => {
   for (const e of (S.logs[k] ? S.logs[k].food : [])) if (e.meal === meal) { const f = food(e.foodId); if (!f) continue; const m = e.g / 100; t.kcal += f.per100.kcal * m; t.p += f.per100.p * m; t.c += f.per100.c * m; t.f += f.per100.f * m; }
   return t;
 };
-const fullDay = k => dayTotals(k).kcal >= 0.7 * (S.profile ? S.profile.kcal : 2000);
+/* Ghi đủ ngày = đạt 90% calo mục tiêu, hoặc người dùng xác nhận đã ghi hết (ngày ăn ít thật) */
+const fullDay = k => { const l = S.logs[k]; if (!l || !l.food.length) return false; return !!l.closed || dayTotals(k).kcal >= 0.9 * (S.profile ? S.profile.kcal : 2000); };
 
 /* ---------- cân nặng ---------- */
 const weightsSorted = () => S.weights.slice().sort((a, b) => a.d < b.d ? -1 : 1);
@@ -113,6 +136,19 @@ function e1rmSeries(def) {
 }
 const allDefs = () => days().flatMap(d => d.ex);
 const mainDefs = () => { const seen = new Set(); return allDefs().filter(e => e.main && !seen.has(e.id) && seen.add(e.id)); };
+
+/* Bài để vẽ sức mạnh: bài chính trong lịch, cộng bài đã bỏ khỏi lịch mà còn lịch sử */
+function strengthDefs() {
+  const out = mainDefs(), now = new Set(allDefs().map(d => d.id)), old = new Map(), base = new Set(PROGRAM.days.flatMap(d => d.ex).filter(e => e.main).map(e => e.id));
+  for (const k of Object.keys(S.logs).sort()) {
+    const w = S.logs[k].workout; if (!w || !w.end) continue;
+    for (const [id, x] of Object.entries(w.ex)) {
+      if (now.has(id) || !(x.type === 'w' || x.type === 'bw') || !x.sets.some(s => s.done && s.reps)) continue;
+      const o = old.get(id) || { n: 0 }; old.set(id, { id, name: x.name || id, type: x.type, n: o.n + 1, main: o.main || x.main || base.has(id) });
+    }
+  }
+  return out.concat([...old.values()].filter(d => d.main || d.n >= 2).map(d => Object.assign(d, { gone: true })));
+}
 
 /* Mệt tích lũy: 2 buổi gần nhất của cùng loại buổi đều "rất nặng" và tổng reps giảm >10% */
 function fatigued(dayId, k) {
@@ -222,6 +258,9 @@ function applyCheckin(c) {
 }
 
 /* ---------- gợi ý bữa ăn ---------- */
+const SG_PROT = ['uc', 'trung', 'canuc', 'duiga', 'toiga', 'thannheo', 'nacvai', 'bothan', 'bobap', 'boxay', 'cahoi', 'cathu', 'cangu', 'canguhop', 'caro', 'catre', 'tom'];
+const SG_VEG = ['duachuot', 'bongcai', 'caithia', 'bapcai', 'cachua', 'dauque', 'bidao', 'caixanh', 'susu', 'xalach', 'carot', 'suplo'];
+const SG_CARB = ['com', 'bun', 'gaolut', 'com', 'khoailang', 'mitrung'];
 const MEAL_W = { 'Sáng': 1, 'Trưa': 1.2, 'Phụ': 0.5, 'Tối': 1.2 };
 function nextMeal(k = today()) {
   const h = new Date().getHours(); let start = h < 10 ? 0 : h < 14 ? 1 : h < 17 ? 2 : 3;
@@ -234,23 +273,27 @@ function suggestMeals(k = today()) {
   const sumW = left.reduce((s, m) => s + MEAL_W[m], 0) || 1;
   const remK = Math.max(0, P.kcal - t.kcal), remP = Math.max(0, P.protein - t.p);
   const budget = remK * MEAL_W[meal] / sumW, pT = remP * MEAL_W[meal] / sumW;
-  const foods = allFoods(), prots = foods.filter(f => f.per100.p >= 12 && f.state !== 'sống'), carbs = foods.filter(f => f.group === 'Tinh bột' && f.state !== 'sống'), veg = foods.filter(f => f.group === 'Rau củ');
-  const list = [];
-  for (const pr of prots) {
-    const gp = clamp(round(pT / pr.per100.p * 100, 10), 80, pr.maxG || 300);
-    let rest = budget - pr.per100.kcal * gp / 100; const items = [{ foodId: pr.id, g: gp }]; let kc = pr.per100.kcal * gp / 100, pp = pr.per100.p * gp / 100;
-    if (veg.length) { items.push({ foodId: veg[0].id, g: 100 }); rest -= veg[0].per100.kcal; kc += veg[0].per100.kcal; }
-    if (carbs.length && rest > 60) { const c = carbs[0], gc = clamp(round(rest / c.per100.kcal * 100, 10), 50, 400); items.push({ foodId: c.id, g: gc }); kc += c.per100.kcal * gc / 100; pp += c.per100.p * gc / 100; }
-    const score = Math.abs(kc - budget) / Math.max(budget, 1) + (pT > 5 ? Math.abs(pp - pT) / pT * 0.6 : 0);
-    list.push({ items, kcal: kc, p: pp, fit: clamp(Math.round(100 - score * 100), 0, 100) });
-  }
-  list.sort((a, b) => b.fit - a.fit);
-  return { meal, budget, list: list.slice(0, 4) };
+  const turn = diffDays('2026-01-01', k) + MEALS.indexOf(meal), used = new Set(Object.keys(S.logs).filter(d => d > addDays(k, -21)).flatMap(d => S.logs[d].food.map(e => e.foodId)));
+  const pick = ids => ids.map(food).filter(Boolean), mine = f => used.has(f.id);
+  const own = S.custom.filter(f => !f.hidden && f.per100.p >= 12 && f.state !== 'sống');
+  const prots = pick(SG_PROT).concat(own), veg = pick(SG_VEG), carbs = pick(SG_CARB);
+  const fitOf = (kc, pp) => clamp(Math.round(100 - (Math.abs(kc - budget) / Math.max(budget, 1) + (pT > 5 ? Math.abs(pp - pT) / pT * 0.6 : 0)) * 100), 0, 100);
+  const list = [], n = prots.length;
+  prots.forEach((pr, i) => {
+    const gp = clamp(round(pT / pr.per100.p * 100, 10), 80, pr.maxG || 250), v = veg[(turn + i) % veg.length], c = carbs[(turn + i) % carbs.length];
+    const items = [{ foodId: pr.id, g: gp }, { foodId: v.id, g: 100 }]; let kc = pr.per100.kcal * gp / 100 + v.per100.kcal, pp = pr.per100.p * gp / 100 + v.per100.p;
+    if (budget - kc > 60) { const gc = clamp(round((budget - kc) / c.per100.kcal * 100, 10), 50, 400); items.push({ foodId: c.id, g: gc }); kc += c.per100.kcal * gc / 100; pp += c.per100.p * gc / 100; }
+    /* món hay ăn được ưu tiên, còn lại xoay vòng theo ngày */
+    list.push({ items, kcal: kc, p: pp, fit: fitOf(kc, pp), rank: fitOf(kc, pp) + (mine(pr) ? 6 : 0) - ((i + turn * 5) % n) / n * 12 });
+  });
+  const top = l => l.sort((a, b) => b.rank - a.rank), dishes = [];
+  allFoods().filter(f => f.group === 'Món Việt' && f.units && f.per100.p * f.units[0][0] >= 1800).forEach((f, i) => { const g = f.units[0][0], kc = f.per100.kcal * g / 100, pp = f.per100.p * g / 100, fit = fitOf(kc, pp); if (fit >= 55) dishes.push({ items: [{ foodId: f.id, g }], kcal: kc, p: pp, fit, rank: fit + (mine(f) ? 6 : 0) - ((i + turn * 5) % 11) }); });
+  return { meal, budget, list: top(list).slice(0, 5).concat(top(dishes).slice(0, 3)) };
 }
 
 /* ---------- vi chất ---------- */
 function microSummary(k) {
-  const t = dayTotals(k), out = MICROS.map(m => ({ m, v: t.micro[m.k] || 0, pct: Math.round((t.micro[m.k] || 0) / m.t * 100) }));
+  const t = dayTotals(k), fem = S.profile && S.profile.sex === 'f', out = MICROS.map(m => fem && MICRO_F[m.k] ? Object.assign({}, m, { t: MICRO_F[m.k] }) : m).map(m => ({ m, v: t.micro[m.k] || 0, pct: Math.round((t.micro[m.k] || 0) / m.t * 100) }));
   const ok = out.filter(x => x.m.max ? x.v > 0 && x.pct <= 100 : x.pct >= 100).length;
   return { rows: out, ok, t };
 }
