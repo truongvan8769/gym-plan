@@ -311,6 +311,7 @@ function sheetHTML() {
     case 'avatar': inner = avatarSheet(); break;
     case 'me': inner = meSheet(s); break;
     case 'measure': inner = measureSheet(s); break;
+    case 'remind': inner = remindSheet(); break;
     case 'settings': inner = settingsSheet(); break;
     case 'onboard': inner = onboardSheet(); break;
   }
@@ -508,7 +509,7 @@ const ACT = {
   settingsSave: () => { const P = S.profile, v = id => num($(id).value); if (v('#s_k') && v('#s_k') !== P.kcal) keepOldGoals(); P.kcal = v('#s_k') || P.kcal; P.protein = v('#s_p') || P.protein; P.carb = v('#s_c') || P.carb; P.fat = v('#s_f') || P.fat; P.walk = v('#s_w') || P.walk; save(); U.sheet = null; render(); toast('Đã lưu'); },
   backup: () => doBackup(),
   backupLater: () => { S.backupSnooze = addDays(today(), 3); save(); render(); },
-  wipe: () => { if (confirm('Xóa toàn bộ dữ liệu trên máy này? Không thể hoàn tác.') && confirm('Chắc chắn xóa hết?')) { localStorage.removeItem(KEY); S = fresh(); U.sheet = null; render(); } },
+  wipe: () => { if (confirm('Xóa toàn bộ dữ liệu trên máy này? Không thể hoàn tác.') && confirm('Chắc chắn xóa hết?')) { pushStop(); localStorage.removeItem(KEY); S = fresh(); U.sheet = null; render(); } },
   obRate: t => { U.ob = +t.dataset.v; keepOb(); render(); restoreOb(); }, obSex: t => { U.obs = t.dataset.v; keepOb(); render(); restoreOb(); },
   onboardOk: () => {
     const w = num($('#o_w').value), kc = num($('#o_k').value); if (!w || w < 30 || w > 250 || !kc || kc < 1000) return toast('Kiểm tra lại cân nặng và calo');

@@ -127,7 +127,7 @@ function vMe() {
   <div class="card"><div class="row sp"><div class="lab">Cơ thể</div><button class="lnk small" data-a="sheet" data-v="measure">Ghi số đo ›</button></div><div class="mgrid">${cells.join('')}</div>
     ${!P.height || !P.born ? '<button class="btn ghost sm full" style="margin-top:12px" data-a="meEdit">Thêm chiều cao, năm sinh</button>' : !fat ? `<div class="small mut" style="margin-top:12px">Đo vòng eo, cổ${P.sex === 'f' ? ', hông' : ''} để app ước tính mỡ cơ thể.</div>` : ''}
     ${P.height ? '<div class="tiny mut" style="margin-top:10px">BMI không phân biệt cơ với mỡ. Người tập tạ nên nhìn vòng eo và mức tạ nhiều hơn.</div>' : ''}</div>
-  <div class="card"><div class="row sp"><div class="lab">Huy hiệu</div><span class="small mut">${D.badges.filter(b => b.ok).length}/${D.badges.length}</span></div><div class="bgrid">${D.badges.map(b => `<div class="bdg ${b.ok ? 'ok' : ''}"><i>${b.icon}</i><b>${b.name}</b><div class="tiny mut">${b.ok ? b.how : `${b.how} (${numVi(b.v)}/${b.need})`}</div></div>`).join('')}</div></div>`;
+  <div class="card"><div class="row sp"><div class="lab">Huy hiệu</div><span class="small mut">${D.badges.filter(b => b.ok).length}/${D.badges.length}</span></div><div class="bgrid">${D.badges.map(b => `<div class="bdg ${b.ok ? 'ok' : ''}"><i>${b.icon}</i><b>${b.name}</b><div class="tiny mut">${b.ok ? b.how : `${b.how} (${numVi(b.v)}/${b.need})`}</div></div>`).join('')}</div></div>${extrasCard()}`;
 }
 
 /* ---------- các bảng trượt lên ---------- */

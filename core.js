@@ -25,7 +25,7 @@ function load() {
   catch (e) { if (raw) try { localStorage.setItem(KEY + '.hong', raw); } catch (x) { } return fresh(); } // đọc không được thì giữ bản gốc, không ghi đè mất
 }
 let S = load(), saveFail = false;
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); saveFail = false; } catch (e) { console.warn('save', e); if (!saveFail && typeof toast === 'function') toast('Máy không lưu được dữ liệu. Hãy sao lưu ra file ngay.'); saveFail = true; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); saveFail = false; if (typeof remSoon === 'function') remSoon(); } catch (e) { console.warn('save', e); if (!saveFail && typeof toast === 'function') toast('Máy không lưu được dữ liệu. Hãy sao lưu ra file ngay.'); saveFail = true; } }
 function L(k) { return S.logs[k] || (S.logs[k] = { food: [], cardio: [], sleep: null, workout: null }); }
 
 /* ---------- món ăn & dinh dưỡng ---------- */
@@ -118,7 +118,7 @@ function streak() {
 const totalLoad = (ex, kg, bw) => ex.type === 'bw' ? (bw + (kg || 0)) : (kg || 0);
 const e1rm = (load, reps) => load * (1 + reps / 30);
 
-function history(exId, before) {
+function exHistory(exId, before) {
   const out = [];
   for (const k of Object.keys(S.logs).sort().reverse()) {
     if (k >= before) continue;
@@ -130,7 +130,7 @@ function history(exId, before) {
 }
 function e1rmSeries(def) {
   const out = [];
-  for (const h of history(def.id, '9999-12-31').reverse()) {
+  for (const h of exHistory(def.id, '9999-12-31').reverse()) {
     let best = 0;
     for (const s of h.sets) if (s.reps) best = Math.max(best, e1rm(totalLoad(def, s.kg, h.bw), s.reps));
     if (best) out.push({ k: h.k, v: best, rel: best / h.bw });
@@ -171,7 +171,7 @@ function suggest(day, def, idx, k) {
   const out = { sets: def.sets, kg: null, reps: def.min, sec: def.min, reason: '', tone: 'info' };
   const fat = fatigued(day.id, k);
   if (fat && idx >= 2 && def.sets > 2) { out.sets = def.sets - 1; out.fatigue = true; }
-  const hist = history(def.id, k), last = hist[0];
+  const hist = exHistory(def.id, k), last = hist[0];
   /* mức tạ người dùng tự đặt được ưu tiên cho tới khi có buổi tập mới sau ngày đặt */
   const manual = (def.type === 'w' || def.type === 'bw') && def.kg != null && (!last || last.k <= def.kgAt);
   if (!last && manual) { out.kg = def.kg; out.reason = 'Mức tạ bạn đặt trong lịch'; return out; }

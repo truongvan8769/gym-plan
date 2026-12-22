@@ -51,7 +51,7 @@ function previewSheet(id) {
   const day = dayById(id); if (!day) return '';
   const k = today(), act = activeWorkout(), resume = act && act.dayId === id && S.active === k;
   const items = day.ex.map((def, i) => {
-    const sg = suggest(day, def, i, k), last = history(def.id, k)[0], note = lastNote(def.id, '9999-12-31');
+    const sg = suggest(day, def, i, k), last = exHistory(def.id, k)[0], note = lastNote(def.id, '9999-12-31');
     return `<div class="it" data-a="exHist" data-v="${def.id}"><div class="grow"><b>${esc(def.name)}</b>
       <div class="small mut">${sg.sets}×${repsTxt(def)} · nghỉ ${restTxt(def.rest)}${sg.kg != null && hasKg(def.type) ? ` · ${def.type === 'bw' ? '+' : ''}${sg.kg} kg` : ''}</div>
       ${last ? `<div class="tiny" style="color:var(--acc)">Lần trước ${dmy(last.k)}: ${last.sets.map(s => setTxt(def.type, s)).join(', ')}</div>` : ''}
@@ -169,7 +169,7 @@ function logSheet(date) {
 }
 function exHistSheet(s) {
   const def = allDefs().find(d => d.id === s.exId); if (!def) return '';
-  const list = history(def.id, '9999-12-31').slice(0, 12).map(h => {
+  const list = exHistory(def.id, '9999-12-31').slice(0, 12).map(h => {
     const note = workoutOn(h.k).ex[def.id].note;
     return `<div class="card" style="margin-bottom:8px;padding:12px 14px"><b>${dmy(h.k)}</b>${logBlock(def.type, h.sets)}${note ? `<div class="sug" style="margin-bottom:0">${esc(note)}</div>` : ''}</div>`;
   }).join('');
@@ -259,7 +259,7 @@ function sessionHTML() {
     const y = w.ex[d.id], ok = y.sets.every(t => t.done);
     return `<button class="xs ${ok ? 'done' : ''} ${d.id === def.id ? 'cur' : ''}" data-a="selEx" data-v="${d.id}">${ok ? ic('check') : ''}<span>${esc(shortEx(d))}</span></button>`;
   }).join('');
-  const last = history(def.id, S.active)[0], pn = lastNote(def.id, S.active);
+  const last = exHistory(def.id, S.active)[0], pn = lastNote(def.id, S.active);
   const edit = k => v => { s[k] = v; save(); const p = $('.pills'); if (p) p.innerHTML = pillsHTML(c); };
   const locked = x.sets.reduce((m, t, j) => t.done ? j + 1 : m, 1);
   const W = [];

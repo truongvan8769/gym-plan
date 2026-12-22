@@ -142,6 +142,11 @@ button.sp.pop { animation: pop .45s ease-out; }
 .tgl { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 0; border-top: 1px solid var(--line); } .tgl:first-child { border-top: 0; }
 .tgl .small { display: block; } .tgl > i { width: 48px; height: 28px; border-radius: 99px; background: #34436b; position: relative; flex: none; transition: background .2s; }
 .tgl > i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
+/* hàng nhắc nhở: giờ + công tắc */
+.tgl.rem > button > i { display: block; width: 48px; height: 28px; border-radius: 99px; background: #34436b; position: relative; transition: background .2s; } .tgl.rem > button { padding: 8px 0; }
+.tgl.rem > button > i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.tgl.rem.on > button > i { background: var(--ok); } .tgl.rem.on > button > i::after { transform: translateX(20px); }
+.inp.rt { width: auto; flex: none; padding: 8px 10px; color-scheme: dark; } .inp.rt:disabled { opacity: .4; }
 .tgl.on > i { background: var(--ok); } .tgl.on > i::after { transform: translateX(20px); }
 .confetti { position: absolute; inset: 0; z-index: 95; pointer-events: none; overflow: hidden; }
 .confetti i { position: absolute; top: -16px; width: 9px; height: 14px; border-radius: 2px; animation: fall 1.7s cubic-bezier(.3,.2,.7,1) both; }
