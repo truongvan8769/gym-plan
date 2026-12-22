@@ -103,10 +103,8 @@ function vNutri() {
   const P = S.profile, k = U.date, t = dayTotals(k), isT = k === today();
   const pct = Math.round(t.kcal / P.kcal * 100), left = Math.round(P.kcal - t.kcal);
   const mac = (n, v, g, cls) => `<div class="m"><b>${n}</b><div class="v">${fmt(v)}/${fmt(g)} g</div>${bar(v / g * 100, cls)}</div>`;
-  const sg = isT ? suggestMeals(k) : { meal: null, list: [] };
-  const sgHTML = sg.meal && sg.list.length ? `<div class="row sp" style="margin-top:6px"><h2 style="margin:12px 0 4px">Gợi ý cho bữa ${sg.meal.toLowerCase()}</h2></div><div class="small mut" style="margin-bottom:10px">Bạn còn khoảng ${fmt(sg.budget)} kcal cho bữa này</div>
-    <div class="col">${sg.list.map((m, i) => `<div class="card tap" style="margin:0" data-a="addSuggest" data-v="${i}"><div class="col" style="gap:2px">${m.items.map(it => { const f = food(it.foodId); return `<div class="row sp"><b>${esc(f.name.replace(/ \(.*\)/, ''))}</b><span class="mut small">${it.g} g</span></div>`; }).join('')}</div>
-      <div class="row sp small" style="margin-top:8px"><span class="mut">${fmt(m.kcal)} kcal · ${fmt(m.p)}g đạm</span><span class="pill ${m.fit >= 85 ? 'ok' : ''}">${m.fit}% hợp</span></div>${bar(m.fit, m.fit >= 85 ? 'ok' : '')}</div>`).join('')}</div>` : '';
+  const sg = !isT ? { meal: null, list: [] } : U.sg && U.sg.date === k ? U.sg : suggestMeals(k);
+  const sgHTML = sg.meal && sg.list.length ? suggestCard(sg) : '';
   let meals = '';
   for (const m of MEALS) {
     const items = L(k).food.map((e, idx) => ({ e, idx })).filter(x => x.e.meal === m), mt = mealTotals(k, m);
@@ -123,6 +121,36 @@ function vNutri() {
     <div class="small mut" style="margin-top:12px">${left >= 0 ? `Còn ${fmt(left)} kcal` : `Vượt ${fmt(-left)} kcal`}${t.fiber ? ` · chất xơ ${fmt(t.fiber)} g` : ''}</div></div>
   <button class="inp row" style="color:var(--mut);margin-bottom:6px;text-align:left" data-a="sheet" data-v="addFood" data-m="${sg.meal || MEALS[0]}">${ic('plus')} Tìm hoặc thêm món…</button>
   ${sgHTML}<h2>Các bữa</h2>${meals}${micro}`;
+}
+const shortName = f => f.name.replace(/ \(.*\)/, '');
+function suggestCard(sg) {
+  const i = (U.sgi || 0) % sg.list.length, m = sg.list[i], added = sg.added || {};
+  const left = m.items.filter(it => !added[it.foodId]).length;
+  return `<div class="row sp" style="margin:18px 0 8px"><h2 style="margin:0">Gợi ý bữa ${sg.meal.toLowerCase()}</h2>${sg.list.length > 1 ? `<button class="lnk small" data-a="sgNext">Đổi món khác ${i + 1}/${sg.list.length}</button>` : ''}</div>
+    <div class="small mut" style="margin-bottom:8px">Bạn còn khoảng ${fmt(sg.budget)} kcal cho bữa này. Bấm + để thêm riêng từng món.</div>
+    <div class="card">${m.items.map(it => { const f = food(it.foodId), on = added[it.foodId];
+      return `<div class="frow"><div class="grow"><b>${esc(shortName(f))}</b><div class="small mut">${it.g} g · ${fmt(f.per100.kcal * it.g / 100)} kcal</div></div><button class="add ${on ? 'on' : ''}" data-a="sgOne" data-v="${it.foodId}" data-g="${it.g}" ${on ? 'disabled' : ''} aria-label="Thêm ${esc(shortName(f))}">${ic(on ? 'check' : 'plus')}</button></div>`; }).join('')}
+      <div class="row sp small" style="margin:10px 0"><span class="mut">Cả bữa: ${fmt(m.kcal)} kcal · ${fmt(m.p)}g đạm</span><span class="pill ${m.fit >= 85 ? 'ok' : ''}">${m.fit}% hợp</span></div>
+      ${left ? `<button class="btn ghost full sm" data-a="sgAll">Thêm cả ${left} món</button>` : ''}</div>`;
+}
+/* giữ nguyên thẻ gợi ý trong lúc thêm từng món */
+function addFromSuggest(items) {
+  const k = U.date;
+  if (!U.sg || U.sg.date !== k) U.sg = Object.assign(suggestMeals(k), { date: k, added: {} });
+  for (const it of items) if (!U.sg.added[it.foodId]) { L(k).food.push({ meal: U.sg.meal, foodId: it.foodId, g: it.g }); U.sg.added[it.foodId] = true; }
+  save(); render();
+  toast(items.length > 1 ? `Đã thêm vào bữa ${U.sg.meal.toLowerCase()}` : `Đã thêm ${shortName(food(items[0].foodId))} vào bữa ${U.sg.meal.toLowerCase()}`);
+}
+/* ô khối lượng có nút −/+ và mức chọn nhanh */
+function gramField(f, g, label) {
+  const quick = f.id.startsWith('trung') ? [[50, '1 quả'], [100, '2 quả'], [150, '3 quả']] : [50, 100, 150, 200, 250].map(v => [v, v + ' g']);
+  return `<div class="field"><label>${label}</label>
+    <div class="stepper"><button data-a="gramStep" data-v="-10" aria-label="Bớt 10 g">−</button><input class="inp" id="f_g" inputmode="decimal" value="${g}" data-i="foodPrev" data-id="${f.id}"><button data-a="gramStep" data-v="10" aria-label="Thêm 10 g">+</button></div>
+    <div class="chips" style="margin-top:8px">${quick.map(([v, t]) => `<button class="chip" data-a="gramSet" data-v="${v}">${t}</button>`).join('')}</div></div>`;
+}
+function setGrams(g) {
+  const el = $('#f_g'); if (!el) return;
+  el.value = g; $('#prev').textContent = foodPrev(food(el.dataset.id), g); U.sheet.g = g;
 }
 function microNotes(k) {
   const seen = new Set(), notes = [];
@@ -232,15 +260,8 @@ function sessionHTML() {
       <textarea class="note" rows="1" data-i="note" data-ex="${def.id}" placeholder="Ghi chú buổi này…">${esc(x.note || '')}</textarea></div>`;
   }).join('');
   const doneN = Object.values(w.ex).reduce((s, x) => s + x.sets.filter(t => t.done).length, 0), totN = Object.values(w.ex).reduce((s, x) => s + x.sets.length, 0);
-  return `<div class="overlay"><div class="hd"><button class="back" data-a="minimize">${ic('l')}</button><div class="grow"><b>${esc(day.name)}</b><div class="small mut"><span id="sessT">${fmtT(Date.now() - w.start)}</span> · ${doneN}/${totN} set · cân nặng ${fmt(w.bw, 1)} kg</div></div><button class="btn sm" data-a="sheet" data-v="finish">Kết thúc</button></div>
+  return `<div class="overlay ${U.rest ? 'resting' : ''}"><div class="hd"><button class="back" data-a="minimize">${ic('l')}</button><div class="grow"><b>${esc(day.name)}</b><div class="small mut"><span id="sessT">${fmtT(Date.now() - w.start)}</span> · ${doneN}/${totN} set · cân nặng ${fmt(w.bw, 1)} kg</div></div><button class="btn sm" data-a="sheet" data-v="finish">Kết thúc</button></div>
     <div class="bd">${cards}<button class="btn ghost full" data-a="editEx" data-v="">${ic('plus')} Thêm bài</button></div></div>`;
-}
-const restClock = left => left > 0 ? fmtT(left) : '+' + fmtT(-left);
-function restHTML() {
-  if (!U.rest || !U.session) return '';
-  if (U.sheet) return '';
-  const left = U.rest.end - Date.now();
-  return `<div id="rest"><div class="tm ${left <= 0 ? 'over' : ''}" id="restT">${restClock(left)}</div><div class="grow"></div><button class="btn ghost sm" data-a="restAdd" data-v="-15">−15s</button><button class="btn ghost sm" data-a="restAdd" data-v="15">+15s</button><button class="btn sm" data-a="restSkip">Vào set</button></div>`;
 }
 function finishSheet() {
   const k = S.active, w = workoutOn(k), day = dayById(w.dayId);
@@ -285,7 +306,7 @@ function sheetHTML() {
     case 'exHist': inner = exHistSheet(s); break;
     case 'addFood': inner = addFoodSheet(s); break;
     case 'editFood': { const e = L(k).food[s.i], f = e && food(e.foodId); if (!f) { U.sheet = null; return ''; }
-      inner = `<h2>${esc(f.name)}</h2><div class="field"><label>Khối lượng (g)${f.state ? ` · tính theo cân ${esc(f.state)}` : ''}</label><input class="inp" id="f_g" inputmode="decimal" value="${e.g}" data-i="foodPrev" data-id="${f.id}"></div><div id="prev" class="small mut" style="margin-bottom:12px">${foodPrev(f, e.g)}</div>
+      inner = `<h2>${esc(f.name)}</h2>${gramField(f, U.sheet.g || e.g, `Khối lượng (g)${f.state ? ` · tính theo cân ${esc(f.state)}` : ''}`)}<div id="prev" class="small mut" style="margin-bottom:12px">${foodPrev(f, U.sheet.g || e.g)}</div>
       <div class="field"><label>Bữa</label><div class="chips">${MEALS.map(m => `<button class="chip ${(s.meal || e.meal) === m ? 'on' : ''}" data-a="editMeal" data-v="${m}">${m}</button>`).join('')}</div></div>
       <div class="row"><button class="btn bad" data-a="foodDel">Xóa</button><button class="btn grow" data-a="foodEditOk">Lưu</button></div>`; break; }
     case 'newFood': inner = `<h2>Món mới</h2><div class="field"><label>Tên món</label><input class="inp" id="n_name" placeholder="Ví dụ: Bún bò"></div><div class="field"><label>Trạng thái khi cân</label><div class="chips">${['sống', 'chín', ''].map(v => `<button class="chip ${s.state === v ? 'on' : ''}" data-a="newState" data-v="${v}">${v || 'không áp dụng'}</button>`).join('')}</div></div>
@@ -310,17 +331,19 @@ function addFoodSheet(s) {
   if (s.pick) {
     const f = food(s.pick), g = s.g || 100;
     return `<div class="row" style="margin-bottom:8px"><button class="back" data-a="foodBack">${ic('l')}</button><h2 style="margin:0">${esc(f.name)}</h2></div>
-    <div class="field"><label>Khối lượng (g)${f.state ? ` · cân ${esc(f.state)}` : ''}</label><input class="inp" id="f_g" inputmode="decimal" value="${g}" data-i="foodPrev" data-id="${f.id}"></div><div id="prev" class="small mut" style="margin-bottom:12px">${foodPrev(f, g)}</div>
+    ${gramField(f, g, `Khối lượng (g)${f.state ? ` · cân ${esc(f.state)}` : ''}`)}<div id="prev" class="small mut" style="margin-bottom:12px">${foodPrev(f, g)}</div>
     <div class="field"><label>Bữa</label><div class="chips">${MEALS.map(m => `<button class="chip ${meal === m ? 'on' : ''}" data-a="foodMeal" data-v="${m}">${m}</button>`).join('')}</div></div><button class="btn full" data-a="foodAddOk">Thêm vào ${meal.toLowerCase()}</button>`;
   }
   const q = (s.q || '').toLowerCase().trim(), list = allFoods().filter(f => !q || f.name.toLowerCase().includes(q)), rec = recentFoods();
-  return `<h2>Thêm món · ${meal}</h2><input class="inp" id="f_q" placeholder="Tìm món: cơm, trứng, ức gà…" value="${esc(s.q || '')}" data-i="foodSearch" autocomplete="off">
+  const inMeal = L(U.date).food.map((e, idx) => ({ e, idx })).filter(x => x.e.meal === meal && food(x.e.foodId));
+  const have = inMeal.length ? `<div class="have"><div class="row sp small"><b>Đã có trong bữa ${meal.toLowerCase()} · ${fmt(mealTotals(U.date, meal).kcal)} kcal</b><button class="lnk small" data-a="close">Xong</button></div>${inMeal.map(({ e, idx }) => `<div class="frow"><span class="grow ellip">${esc(shortName(food(e.foodId)))}</span><span class="mut small">${e.g} g</span><button class="del" data-a="itemDel" data-v="${idx}" aria-label="Bỏ món">${ic('x')}</button></div>`).join('')}</div>` : '';
+  return `<h2>Thêm món · ${meal}</h2>${have}<input class="inp" id="f_q" placeholder="Tìm món: cơm, trứng, ức gà…" value="${esc(s.q || '')}" data-i="foodSearch" autocomplete="off">
     <div class="chips" style="margin:12px 0">${MEALS.map(m => `<button class="chip ${meal === m ? 'on' : ''}" data-a="foodMeal" data-v="${m}">${m}</button>`).join('')}</div>
     ${!q && rec.length ? `<div class="small mut" style="margin-bottom:6px">Gần đây</div><div class="chips" style="margin-bottom:10px">${rec.map(e => `<button class="chip" data-a="foodPick" data-v="${e.foodId}" data-g="${e.g}">${esc(food(e.foodId).name.replace(/ \(.*\)/, ''))} · ${e.g}g</button>`).join('')}</div>` : ''}
     <div class="list" id="foodlist">${foodListHTML(list)}</div>
     <button class="btn ghost full" style="margin-top:14px" data-a="sheet" data-v="newFood">${ic('plus')} Tạo món mới</button>`;
 }
-const foodListHTML = list => list.length ? list.map(f => `<div class="it" data-a="foodPick" data-v="${f.id}"><div class="foodimg">${({ 'Tinh bột': '🍚', 'Đạm': '🍗', 'Rau củ': '🥬', 'Trái cây': '🍍', 'Sữa & chế phẩm': '🥛', 'Chất béo & hạt': '🧈' })[f.group] || '🍽️'}</div><div class="grow"><b class="ellip" style="display:block">${esc(f.name)}</b><div class="small mut">${fmt(f.per100.kcal)} kcal · ${fmt(f.per100.p, 1)}g đạm /100g${f.micro || f.skipMicro ? '' : ' · chưa có vi chất'}</div></div>${ic('plus', 'mut')}</div>`).join('') : '<div class="empty">Không thấy món này. Tạo món mới bên dưới.</div>';
+const foodListHTML = list => list.length ? list.map(f => `<div class="it" data-a="foodPick" data-v="${f.id}"><div class="foodimg">${({ 'Tinh bột': '🍚', 'Đạm': '🍗', 'Rau củ': '🥬', 'Trái cây': '🍍', 'Sữa & chế phẩm': '🥛', 'Chất béo & hạt': '🧈' })[f.group] || '🍽️'}</div><div class="grow"><b class="ellip" style="display:block">${esc(f.name)}</b><div class="small mut">${fmt(f.per100.kcal)} kcal · ${fmt(f.per100.p, 1)}g đạm /100g${f.micro || f.skipMicro ? '' : ' · chưa có vi chất'}</div></div><button class="add" data-a="quickAdd" data-v="${f.id}" aria-label="Thêm nhanh">${ic('plus')}</button></div>`).join('') : '<div class="empty">Không thấy món này. Tạo món mới bên dưới.</div>';
 function checkinSheet() {
   const c = computeCheckin(), P = S.profile;
   if (!c.ok) return `<h2>Check-in tuần</h2><div class="small mut" style="margin-bottom:12px">Chưa đủ dữ liệu để điều chỉnh kế hoạch. Cần:</div>${c.need.map(n => `<div class="todo"><div class="ck"></div><div class="grow">${n}</div></div>`).join('')}<div class="small mut" style="margin-top:14px">Trong lúc chờ, kế hoạch giữ nguyên: ${fmt(P.kcal)} kcal, đạm ${P.protein} g.</div>`;
@@ -368,7 +391,7 @@ function lessonHTML() {
 function renderMini() {
   const m = $('#mini');
   if (S.active && !U.session && S.profile) { const w = workoutOn(S.active), day = w && dayById(w.dayId); if (!w) { S.active = null; m.hidden = true; return; }
-    m.hidden = false; m.innerHTML = `<div class="tt"><b>${w.reopened ? 'Đang sửa' : 'Đang tập'} · <span id="miniT">${fmtT(Date.now() - w.start)}</span></b><span class="small mut">${esc(w.name || (day && day.name) || '')}</span></div>${w.reopened ? '' : `<button class="del" data-a="discardWk" aria-label="Hủy buổi tập">${ic('trash')}</button>`}<button class="btn ghost sm" data-a="openSession">Quay lại</button>`;
+    m.hidden = false; m.innerHTML = `<div class="tt"><b>${w.reopened ? 'Đang sửa' : 'Đang tập'} · <span id="miniT">${fmtT(Date.now() - w.start)}</span></b><span class="small mut">${esc(w.name || (day && day.name) || '')}${U.rest ? ' · <span id="miniR"></span>' : ''}</span></div>${w.reopened ? '' : `<button class="del" data-a="discardWk" aria-label="Hủy buổi tập">${ic('trash')}</button>`}<button class="btn ghost sm" data-a="openSession">Quay lại</button>`;
   } else m.hidden = true;
 }
 function render() {
@@ -380,6 +403,7 @@ function render() {
   if (U.tab !== U._lastTab) { v.scrollTop = 0; U._lastTab = U.tab; } else v.scrollTop = st;
   $('#nav').innerHTML = TABS.map(([id, i, n]) => `<button class="${U.tab === id ? 'on' : ''}" data-a="tab" data-v="${id}">${ic(i)}<span>${n}</span></button>`).join('');
   renderMini();
+  S.rest = U.rest; save(); keepAwake(U.session && !!S.active);
   ly.innerHTML = (U.session && S.active ? sessionHTML() : '') + lessonHTML() + sheetHTML() + restHTML();
   const nbd = $('.overlay .bd', ly); if (nbd) nbd.scrollTop = bs;
   const nsh = $('.sheet', ly); if (nsh) nsh.scrollTop = shs;
@@ -388,7 +412,7 @@ function render() {
 /* =============== SỰ KIỆN =============== */
 const ACT = {
   '': () => { },
-  tab: t => { U.tab = t.dataset.v; U.date = today(); render(); },
+  tab: t => { U.tab = t.dataset.v; U.date = today(); U.sg = null; U.sgi = 0; render(); },
   sheet: t => { const v = t.dataset.v; U.sheet = { type: v }; if (v === 'addFood') U.sheet.meal = t.dataset.m || MEALS[0]; if (v === 'editFood') U.sheet.i = +t.dataset.i; if (v === 'newFood') U.sheet.state = 'chín'; render(); },
   close: () => { U.sheet = null; render(); },
   bg: (t, e) => { if (e.target === t) { U.sheet = null; render(); } },
@@ -405,6 +429,7 @@ const ACT = {
   minimize: () => { U.session = false; render(); },
   discardWk: () => { if (confirm('Hủy buổi tập đang làm? Dữ liệu buổi này sẽ mất.')) { const w = workoutOn(S.active); if (w && !w.end) L(S.active).workout = null; S.active = null; U.session = false; U.rest = null; save(); render(); } },
   setDone: t => {
+    unlockAudio();
     const w = workoutOn(S.active), def = allDefs().find(d => d.id === t.dataset.ex), s = w.ex[def.id].sets[+t.dataset.s];
     if (!s.done) {
       const need = def.type === 'time' ? s.sec : s.reps;
@@ -413,14 +438,14 @@ const ACT = {
       closeRest();
       s.done = true; U.rest = { from: Date.now(), end: Date.now() + def.rest * 1000, ex: def.id, s: +t.dataset.s };
     } else { s.done = false; delete s.rest; if (U.rest && U.rest.ex === def.id && U.rest.s === +t.dataset.s) U.rest = null; }
-    save(); render();
+    save(); render(); if (s.done) showNextSet(def.id);
   },
   addSet: t => { const w = workoutOn(S.active), x = w.ex[t.dataset.ex], l = x.sets[x.sets.length - 1] || { kg: null, reps: null, sec: null }; x.sets.push({ kg: l.kg, reps: l.reps, sec: l.sec, done: false }); save(); render(); },
   delSet: t => { const x = workoutOn(S.active).ex[t.dataset.ex]; if (x.sets.length > 1) x.sets.pop(); save(); render(); },
   rpe: t => { U.rpe = +t.dataset.v; render(); },
   finishOk: () => { U.rest = null; finishWorkout(); },
   restAdd: t => { if (U.rest) { U.rest.end += +t.dataset.v * 1000; render(); } },
-  restSkip: () => { closeRest(); render(); },
+  restSkip: () => { const ex = U.rest && U.rest.ex; closeRest(); render(); if (ex) showNextSet(ex); },
   /* ghi nhận */
   weightOk: () => { const v = num($('#f_w').value); if (!v || v < 30 || v > 250) return toast('Cân nặng chưa hợp lệ'); setWeight(today(), v); save(); U.sheet = null; render(); toast(`Đã ghi ${fmt(v, 1)} kg`); },
   sleepOk: () => { const v = num($('#f_s').value); if (v == null || v < 0 || v > 24) return toast('Giờ ngủ chưa hợp lệ'); L(today()).sleep = v; save(); U.sheet = null; render(); },
@@ -431,13 +456,19 @@ const ACT = {
   foodMeal: t => { U.sheet.meal = t.dataset.v; keepGrams(); render(); },
   foodPick: t => { U.sheet.pick = t.dataset.v; U.sheet.g = t.dataset.g ? +t.dataset.g : lastGrams(t.dataset.v); render(); },
   foodBack: () => { U.sheet.pick = null; render(); },
-  foodAddOk: () => { const g = num($('#f_g').value); if (!g || g <= 0) return toast('Nhập khối lượng'); L(U.date).food.push({ meal: U.sheet.meal, foodId: U.sheet.pick, g }); save(); U.sheet = { type: 'addFood', meal: U.sheet.meal }; render(); toast('Đã thêm món'); },
+  foodAddOk: () => { const g = num($('#f_g').value); if (!g || g <= 0) return toast('Nhập khối lượng'); L(U.date).food.push({ meal: U.sheet.meal, foodId: U.sheet.pick, g }); U.sg = null; save(); U.sheet = { type: 'addFood', meal: U.sheet.meal }; render(); toast('Đã thêm món'); },
   editMeal: t => { U.sheet.meal = t.dataset.v; const g = $('#f_g'); if (g) U.sheet.g = g.value; render(); },
   foodEditOk: () => { const e = L(U.date).food[U.sheet.i], g = num($('#f_g').value); if (!g || g <= 0) return toast('Nhập khối lượng'); e.g = g; if (U.sheet.meal) e.meal = U.sheet.meal; save(); U.sheet = null; render(); },
-  foodDel: () => { L(U.date).food.splice(U.sheet.i, 1); save(); U.sheet = null; render(); },
+  foodDel: () => { L(U.date).food.splice(U.sheet.i, 1); U.sg = null; save(); U.sheet = null; render(); },
   newState: t => { U.sheet.state = t.dataset.v; const keep = ['n_name', 'n_k', 'n_p', 'n_c', 'n_f'].map(id => $('#' + id).value); U.sheet.keep = keep; render(); ['n_name', 'n_k', 'n_p', 'n_c', 'n_f'].forEach((id, i) => $('#' + id).value = keep[i]); },
   newFoodOk: () => { const name = $('#n_name').value.trim(), kc = num($('#n_k').value), p = num($('#n_p').value) || 0, c = num($('#n_c').value) || 0, f = num($('#n_f').value) || 0; if (!name || kc == null) return toast('Cần tên món và calo trên 100 g'); const id = 'c' + Date.now(); S.custom.push({ id, name, state: U.sheet.state, group: 'Khác', per100: { kcal: kc, p, c, f, fiber: 0 }, micro: null }); save(); U.sheet = { type: 'addFood', meal: MEALS[0], pick: id, g: 100 }; render(); },
-  addSuggest: t => { const sg = suggestMeals(U.date); const m = sg.list[+t.dataset.v]; if (!m) return; for (const it of m.items) L(U.date).food.push({ meal: sg.meal, foodId: it.foodId, g: it.g }); save(); render(); toast(`Đã thêm vào bữa ${sg.meal.toLowerCase()}`); },
+  sgNext: () => { U.sgi = (U.sgi || 0) + 1; render(); },
+  sgOne: t => addFromSuggest([{ foodId: t.dataset.v, g: +t.dataset.g }]),
+  sgAll: () => { const sg = U.sg && U.sg.date === U.date ? U.sg : suggestMeals(U.date); addFromSuggest(sg.list[(U.sgi || 0) % sg.list.length].items); },
+  quickAdd: t => { const id = t.dataset.v, g = lastGrams(id); L(U.date).food.push({ meal: U.sheet.meal || MEALS[0], foodId: id, g }); U.sg = null; save(); render(); toast(`Đã thêm ${g} g ${shortName(food(id))}`); },
+  itemDel: t => { L(U.date).food.splice(+t.dataset.v, 1); U.sg = null; save(); render(); },
+  gramStep: t => setGrams(Math.max(0, (num($('#f_g').value) || 0) + +t.dataset.v)),
+  gramSet: t => setGrams(+t.dataset.v),
   /* kế hoạch */
   checkinApply: () => { const c = computeCheckin(); if (c.ok) { applyCheckin(c); U.sheet = null; render(); toast('Đã cập nhật kế hoạch'); } },
   checkinKeep: () => { const c = computeCheckin(); if (c.ok) { S.checkins.push({ d: c.d, err: c.err, act: c.act, kcalBefore: c.kcalBefore, kcalAfter: c.kcalBefore, walk: S.profile.walk, notes: ['Giữ nguyên kế hoạch tuần này.'] }); save(); } U.sheet = null; render(); },
@@ -485,13 +516,9 @@ document.addEventListener('change', e => {
 setInterval(() => {
   const w = S.active && workoutOn(S.active);
   if (w) { const a = $('#sessT'), b = $('#miniT'); if (a) a.textContent = fmtT(Date.now() - w.start); if (b) b.textContent = fmtT(Date.now() - w.start); }
-  if (U.rest) {
-    const left = U.rest.end - Date.now(), el = $('#restT');
-    if (left <= 0 && !U.rest.buzzed) { U.rest.buzzed = true; try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch (x) { } toast('Hết giờ nghỉ'); }
-    if (left < -900000) { U.rest = null; const r = $('#rest'); if (r) r.remove(); }
-    else { if (left > 0) U.rest.buzzed = false; if (el) { el.textContent = restClock(left); el.classList.toggle('over', left <= 0); } }
-  }
+  tickRest();
 }, 500);
 
+if (S.rest && activeWorkout()) U.rest = S.rest;
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
 render();

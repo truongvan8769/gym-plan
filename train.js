@@ -154,8 +154,82 @@ function exHistSheet(s) {
     <button class="btn ghost full" data-a="editEx" data-day="${s.dayId}" data-v="${def.id}">${ic('edit')} Sửa bài này</button>`;
 }
 
+/* =============== ĐỒNG HỒ NGHỈ =============== */
+let audio = null, wake = null;
+function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { } }
+function beep() {
+  if (S.mute || !audio) return;
+  for (const t of [0, .25, .5]) {
+    const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + t;
+    o.frequency.value = 880; g.gain.setValueAtTime(.001, at); g.gain.exponentialRampToValueAtTime(.4, at + .02); g.gain.exponentialRampToValueAtTime(.001, at + .18);
+    o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + .2);
+  }
+}
+/* giữ màn hình sáng khi đang ở màn tập */
+async function keepAwake(on) {
+  try {
+    if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); }
+    else if (!on && wake) { const w = wake; wake = null; await w.release(); }
+  } catch (e) { }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(U.session && !!S.active); tickRest(); } });
+
+const restClock = left => left > 0 ? fmtT(left) : '+' + fmtT(-left);
+const restPct = r => clamp((r.end - Date.now()) / Math.max(1, r.end - r.from) * 100, 0, 100);
+function nextSet(fromEx) {
+  const w = activeWorkout(), day = w && dayById(w.dayId); if (!day) return null;
+  const at = Math.max(0, day.ex.findIndex(d => d.id === fromEx));
+  for (const def of day.ex.slice(at).concat(day.ex.slice(0, at))) {
+    const x = w.ex[def.id], i = x ? x.sets.findIndex(s => !s.done) : -1;
+    if (i >= 0) return { def, x, i };
+  }
+  return null;
+}
+/* cuộn để set tiếp theo không bị thẻ đồng hồ che */
+function showNextSet(fromEx) {
+  const n = nextSet(fromEx), bd = $('.overlay .bd'); if (!n || !bd) return;
+  const btn = $(`[data-a=setDone][data-ex="${n.def.id}"][data-s="${n.i}"]`, bd); if (!btn) return;
+  const row = btn.closest('tr').getBoundingClientRect(), box = $('#rest'), area = bd.getBoundingClientRect();
+  const bottom = (box ? box.getBoundingClientRect().top : area.bottom) - 14, top = area.top + 14;
+  if (row.bottom > bottom) bd.scrollTop += row.bottom - bottom; else if (row.top < top) bd.scrollTop -= top - row.top;
+}
+function nextSetText() {
+  const n = U.rest && nextSet(U.rest.ex);
+  if (n) {
+    const { def, x, i } = n, s = x.sets[i];
+    const target = def.type === 'time' ? (s.sec ? `${s.sec} giây` : '') : def.type === 'bwonly' ? (s.reps ? `${s.reps} reps` : '') : [s.kg != null ? `${def.type === 'bw' ? '+' : ''}${s.kg} kg` : '', s.reps ? `${s.reps} reps` : ''].filter(Boolean).join(' × ');
+    return `Tiếp theo: <b>${esc(def.name.replace(/ \(.*\)/, ''))}</b> · set ${i + 1}/${x.sets.length}${target ? ' · ' + target : ''}`;
+  }
+  return 'Đã xong mọi set. Bấm <b>Kết thúc</b> để lưu.';
+}
+function restHTML() {
+  if (!U.rest || !U.session || U.sheet) return '';
+  const left = U.rest.end - Date.now(), over = left <= 0;
+  return `<div id="rest" class="${over ? 'over' : ''}">
+    <div class="row sp"><span class="lab" id="restL">${over ? 'Hết giờ nghỉ, vào set thôi' : 'Đang nghỉ'}</span><button class="lnk small" data-a="restMute">${S.mute ? 'Chuông: tắt' : 'Chuông: bật'}</button></div>
+    <div class="row" style="justify-content:center;gap:18px"><button class="adj" data-a="restAdd" data-v="-15">−15s</button><div class="tm" id="restT">${restClock(left)}</div><button class="adj" data-a="restAdd" data-v="15">+15s</button></div>
+    <div class="bar"><i id="restB" style="width:${restPct(U.rest)}%"></i></div>
+    <div class="small next">${nextSetText()}</div>
+    <button class="btn full" data-a="restSkip">Bắt đầu set tiếp</button></div>`;
+}
+function tickRest() {
+  if (!U.rest) return;
+  const left = U.rest.end - Date.now();
+  if (left < -900000) { U.rest = S.rest = null; save(); const r = $('#rest'); if (r) r.remove(); return; }
+  if (left > 0) U.rest.buzzed = false;
+  else if (!U.rest.buzzed) { U.rest.buzzed = true; save(); beep(); try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch (e) { } }
+  const box = $('#rest'), mini = $('#miniR');
+  if (mini) mini.textContent = left > 0 ? `nghỉ ${fmtT(left)}` : 'hết giờ nghỉ';
+  if (!box) return;
+  box.classList.toggle('over', left <= 0);
+  $('#restL').textContent = left <= 0 ? 'Hết giờ nghỉ, vào set thôi' : 'Đang nghỉ';
+  $('#restT').textContent = restClock(left);
+  $('#restB').style.width = restPct(U.rest) + '%';
+}
+
 /* =============== HÀNH ĐỘNG =============== */
 const TRAIN_ACT = {
+  restMute: () => { S.mute = !S.mute; if (!S.mute) { unlockAudio(); beep(); } save(); render(); },
   editDay: t => { U.sheet = { type: 'editDay', id: t.dataset.v }; render(); },
   dayDow: t => {
     ensureProgram();
