@@ -45,7 +45,7 @@ const buzz = p => { try { if (fxOn('vib') && navigator.vibrate) navigator.vibrat
 function toast(msg, good) {
   $$('.toast').forEach(t => t.remove());
   const el = document.createElement('div'); el.className = 'toast' + (good ? ' good' : ''); el.setAttribute('role', 'status');
-  el.innerHTML = `${good ? '<svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>' : ''}<span>${esc(msg)}</span>`;
+  el.innerHTML = `${good === 'av' ? `<span class="tav">${avatarHTML()}</span>` : good ? '<svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>' : ''}<span>${esc(msg)}</span>`;
   $('#app').appendChild(el); setTimeout(() => el.remove(), 2600);
 }
 function confetti(n) {
@@ -59,7 +59,7 @@ function confetti(n) {
 function cheer(kind, msg) {
   play(kind); buzz(kind === 'win' ? [60, 60, 60, 60, 160] : kind === 'ex' ? [40, 50, 80] : 25);
   if (kind === 'ex') confetti(18); else if (kind === 'win') confetti(60);
-  if (msg) toast(msg, true);
+  if (msg) toast(msg, kind === 'ex' || kind === 'win' ? 'av' : true);
 }
 
 /* giữ màn hình sáng khi đang ở màn tập */

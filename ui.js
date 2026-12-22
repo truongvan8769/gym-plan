@@ -30,7 +30,7 @@ const sheetIs = t => U.sheet && U.sheet.type === t;
 
 /* =============== TAB: TỔNG QUAN =============== */
 function topbar(title, sub) {
-  return `<div class="top"><div class="t"><small>${esc(sub || '')}</small><b>${esc(title)}</b></div><button class="avatar" data-a="sheet" data-v="settings" aria-label="Cài đặt">${ic('gear')}</button></div>`;
+  return `<div class="top"><div class="t"><small>${esc(sub || '')}</small><b>${esc(title)}</b></div><button class="avatar" data-a="tab" data-v="me" aria-label="Hồ sơ">${avatarHTML()}</button></div>`;
 }
 function vDash() {
   const P = S.profile, k = today(), t = dayTotals(k), st = streak(), ws = weekStart(k), due = checkinDue(k);
@@ -103,8 +103,8 @@ function cardioToday() {
 
 /* =============== TAB: ĂN UỐNG =============== */
 function vNutri() {
-  const P = S.profile, k = U.date, t = dayTotals(k), isT = k === today();
-  const pct = Math.round(t.kcal / P.kcal * 100), left = Math.round(P.kcal - t.kcal);
+  const P = S.profile, k = U.date, t = dayTotals(k), isT = k === today(), goal = dayGoal(k);
+  const pct = Math.round(t.kcal / goal * 100), left = Math.round(goal - t.kcal);
   const mac = (n, v, g, cls) => `<div class="m"><b>${n}</b><div class="v">${fmt(v)}/${fmt(g)} g</div>${bar(v / g * 100, cls)}</div>`;
   const sg = !isT ? { meal: null, list: [] } : U.sg && U.sg.date === k ? U.sg : suggestMeals(k);
   const sgHTML = sg.meal && sg.list.length ? suggestCard(sg) : '';
@@ -119,7 +119,7 @@ function vNutri() {
     ${t.withMicro ? `<div class="big" style="font-size:26px;margin:6px 0 10px">${ms.ok}<span class="mut" style="font-size:16px"> / 22 đạt</span></div>${ms.rows.slice(0, 6).map(microRow).join('')}` : ''}
     ${t.noMicro || t.partial ? `<div class="small" style="color:var(--warn)">● Thiếu dữ liệu vi chất${t.noMicro ? `: ${t.noMicro} món chưa có số liệu` : ''}${t.partial ? `${t.noMicro ? ',' : ':'} ${t.partial} món chỉ có một phần` : ''}</div>` : ''}</div>` : '';
   return `<div class="top"><button class="back" data-a="dayShift" data-v="-1">${ic('l')}</button><div class="t" style="text-align:center"><b>${isT ? 'Hôm nay' : DOW_FULL[dowOf(k)]}, ${dmy(k)}</b></div><button class="back" data-a="dayShift" data-v="1" ${isT ? 'disabled style="opacity:.3"' : ''}>${ic('r')}</button></div>
-  <div class="card hl"><div class="small mut">${L(k).food.length} món trong ngày</div><div class="row" style="align-items:baseline"><span class="big">${fmt(t.kcal)}</span><span class="mut">/ ${fmt(P.kcal)} kcal</span><b style="margin-left:auto;color:var(--acc)">${pct}%</b></div>${bar(pct, pct > 105 ? 'warn' : '')}
+  <div class="card hl"><div class="small mut">${L(k).food.length} món trong ngày</div><div class="row" style="align-items:baseline"><span class="big">${fmt(t.kcal)}</span><span class="mut">/ ${fmt(goal)} kcal</span><b style="margin-left:auto;color:var(--acc)">${pct}%</b></div>${bar(pct, pct > 105 ? 'warn' : '')}
     <div class="macros">${mac('Đạm', t.p, P.protein)}${mac('Tinh bột', t.c, P.carb)}${mac('Chất béo', t.f, P.fat)}</div>
     <div class="small mut" style="margin-top:12px">${left >= 0 ? `Còn ${fmt(left)} kcal` : `Vượt ${fmt(-left)} kcal`}${t.fiber ? ` · chất xơ ${fmt(t.fiber)} g` : ''}</div>${closeDayHTML(k, t)}</div>
   <button class="inp row" style="color:var(--mut);margin-bottom:6px;text-align:left" data-a="sheet" data-v="addFood" data-m="${sg.meal || MEALS[0]}">${ic('plus')} Tìm hoặc thêm món…</button>
@@ -188,14 +188,14 @@ function weightChart() {
   const W = 320, H = 150, pl = 34, pr = 8, pt = 10, pb = 22, P = S.profile;
   const span = Math.max(1, diffDays(ws[0].d, ws[ws.length - 1].d));
   const ma = ws.map(w => { const a = ws.filter(x => x.d >= addDays(w.d, -6) && x.d <= w.d); return { d: w.d, v: a.reduce((s, x) => s + x.kg, 0) / a.length }; });
-  const tgt = d => ws[0].kg * (1 - P.ratePct / 100 * (diffDays(ws[0].d, d) / 7));
+  const t0 = ws.find(w => w.d >= curPhase().d) || ws[ws.length - 1], tgt = d => t0.kg * (1 - P.ratePct / 100 * (diffDays(t0.d, d) / 7)); // đường mục tiêu tính từ đầu giai đoạn
   const vals = ws.map(w => w.kg).concat(ma.map(m => m.v), [tgt(ws[ws.length - 1].d)]);
   const lo = Math.min(...vals) - 0.4, hi = Math.max(...vals) + 0.4;
   const X = d => pl + diffDays(ws[0].d, d) / span * (W - pl - pr), Y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
   let g = ''; for (let i = 0; i < 3; i++) { const v = lo + (hi - lo) * i / 2, y = Y(v); g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="#26325a"/><text x="${pl - 4}" y="${y + 4}" fill="#8f9bb8" font-size="10" text-anchor="end">${fmt(v, 1)}</text>`; }
   const pts = ws.map(w => `<circle cx="${X(w.d)}" cy="${Y(w.kg)}" r="2.6" fill="#5b6c9c"/>`).join('');
   const line = pts2 => pts2.map((p, i) => (i ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}">${g}<path d="${line([{ d: ws[0].d, v: tgt(ws[0].d) }, { d: ws[ws.length - 1].d, v: tgt(ws[ws.length - 1].d) }])}" stroke="#ffb84d" stroke-dasharray="4 4" fill="none"/>${pts}<path d="${line(ma)}" stroke="#5b9bff" stroke-width="2.5" fill="none" stroke-linecap="round"/><text x="${pl}" y="${H - 4}" fill="#8f9bb8" font-size="10">${dmy(ws[0].d)}</text><text x="${W - pr}" y="${H - 4}" fill="#8f9bb8" font-size="10" text-anchor="end">${dmy(ws[ws.length - 1].d)}</text></svg>
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">${g}<path d="${line([{ d: t0.d, v: t0.kg }, { d: ws[ws.length - 1].d, v: tgt(ws[ws.length - 1].d) }])}" stroke="#ffb84d" stroke-dasharray="4 4" fill="none"/>${pts}<path d="${line(ma)}" stroke="#5b9bff" stroke-width="2.5" fill="none" stroke-linecap="round"/><text x="${pl}" y="${H - 4}" fill="#8f9bb8" font-size="10">${dmy(ws[0].d)}</text><text x="${W - pr}" y="${H - 4}" fill="#8f9bb8" font-size="10" text-anchor="end">${dmy(ws[ws.length - 1].d)}</text></svg>
   <div class="row small mut" style="gap:14px;margin-top:6px"><span><b style="color:var(--acc)">━</b> Trung bình 7 ngày</span><span><b style="color:var(--warn)">╌</b> Mục tiêu</span></div>`;
 }
 const lockedBox = (msg, btn) => `<div class="locked"><div class="ghost">${[40, 60, 45, 75, 55, 85, 65].map(h => `<i style="height:${h}%"></i>`).join('')}</div><div class="msg">${msg}</div>${btn || ''}</div>`;
@@ -210,8 +210,8 @@ function vProg() {
     return `<div class="mrow"><span class="nm">${esc(def.name.replace(/ \(.*\)/, ''))}${def.gone ? '<span class="tiny mut" style="display:block">đã bỏ khỏi lịch</span>' : ''}</span><span class="vv">e1RM ${fmt(last.v, 1)} kg · ${fmt(last.rel, 2)}× cân nặng${s.length > 1 ? ` · ${ch >= 0 ? '+' : ''}${fmt(ch, 1)}%` : ''}</span></div>`; }).join('');
   const ci = S.checkins.slice(-3).reverse().map(c => `<div class="todo" style="padding:10px 0"><div class="grow"><b>${dmy(c.d)}</b><div class="small mut">${c.notes[0] || ''}</div></div><span class="pill">${c.kcalBefore === c.kcalAfter ? 'giữ' : (c.kcalAfter > c.kcalBefore ? '+' : '') + (c.kcalAfter - c.kcalBefore) + ' kcal'}</span></div>`).join('');
   return topbar('Tiến độ', '') + `
-  <div class="card hl"><div class="row sp"><div class="lab">Mục tiêu hiện tại</div><button class="lnk small" data-a="sheet" data-v="pace">Đổi ›</button></div><h2 style="margin:4px 0">Giảm mỡ</h2>
-    <div>Tốc độ −${fmt(P.ratePct, 1)}%/tuần · khoảng ${fmt(cur * P.ratePct / 100, 2)} kg/tuần</div><div class="small mut" style="margin-top:8px">Bắt đầu ${dmy(P.startDate)} · ${fmt(P.startWeight, 1)} kg</div></div>
+  <div class="card hl"><div class="row sp"><div class="lab">Mục tiêu hiện tại</div><button class="lnk small" data-a="sheet" data-v="phase">Đổi ›</button></div><h2 style="margin:4px 0">${PHASES[phaseKind()][0]}</h2>
+    <div>${P.ratePct ? `Tốc độ ${rateTxtOf(P.ratePct)} · khoảng ${fmt(cur * Math.abs(P.ratePct) / 100, 2)} kg/tuần` : 'Giữ cân nặng quanh mức hiện tại'}</div><div class="small mut" style="margin-top:8px">Bắt đầu ${dmy(P.startDate)} · ${fmt(P.startWeight, 1)} kg</div></div>
   <div class="card"><div class="row sp"><div class="row"><div class="ico">${ic('scale')}</div><div><div class="lab">Cân nặng <button class="lnk small" data-a="sheet" data-v="weight">Ghi, sửa ›</button></div><div class="big" style="font-size:28px">${fmt(cur, 1)} <span style="font-size:16px" class="mut">kg</span></div></div></div><div class="small mut" style="text-align:right">Xu hướng<br><b style="color:var(--text)">${rateTxt}</b></div></div>
     <div style="margin-top:14px">${nW >= 3 ? weightChart() : lockedBox(`Cân thêm ${3 - nW} lần nữa để mở xu hướng cân nặng`, weightOn(k) == null ? `<button class="btn sm" data-a="sheet" data-v="weight">Cân hôm nay</button>` : '')}</div></div>
   <div class="card"><div class="row"><div class="ico g">${ic('food')}</div><div class="grow"><div class="lab" style="color:var(--ok)">Dinh dưỡng</div><b>${avgIn ? `Trung bình ${fmt(avgIn)} kcal/ngày` : 'Chưa đủ dữ liệu'}</b></div><span class="pill">còn ${fmt(Math.max(0, P.kcal - t.kcal))} kcal</span></div>
@@ -231,7 +231,7 @@ function vLessons() {
     + cats.map(c => `<h2>${c}</h2><div class="card list">${LESSONS.filter(l => l.cat === c).map(l => `<div class="it" data-a="lesson" data-v="${l.id}"><div class="ico v">${ic(S.lessons[l.id] ? 'check' : 'book')}</div><div class="grow"><b>${esc(l.title)}</b><div class="small mut">${l.min} phút</div></div>${ic('r', 'mut')}</div>`).join('')}</div>`).join('');
 }
 
-const VIEWS = { dash: vDash, work: vWork, nutri: vNutri, prog: vProg, learn: vLessons };
+const VIEWS = { me: vMe, dash: vDash, work: vWork, nutri: vNutri, prog: vProg, learn: vLessons };
 const TABS = [['learn', 'book', 'Bài học'], ['nutri', 'food', 'Ăn uống'], ['dash', 'home', 'Tổng quan'], ['work', 'dumb', 'Tập'], ['prog', 'chart', 'Tiến độ']];
 
 /* =============== PHIÊN TẬP =============== */
@@ -307,7 +307,10 @@ function sheetHTML() {
       ${s.id ? '<div class="small mut" style="margin-bottom:12px">Các ngày đã ghi món này cũng được tính lại theo số mới.</div>' : ''}<button class="btn full" data-a="newFoodOk">Lưu món</button>${s.id ? '<button class="btn bad full" style="margin-top:10px" data-a="newFoodDel">Xóa món</button>' : ''}`; break; }
     case 'micro': { const ms = microSummary(k); const groups = ['Khoáng chất', 'Vitamin']; inner = `<h2>Vi chất trong ngày</h2><div class="small mut" style="margin-bottom:12px">Mức tham chiếu cho ${P.sex === 'f' ? 'nữ 19–50 tuổi' : 'nam trưởng thành'}. Chỉ tính các món đã có dữ liệu vi chất (${ms.t.withMicro}/${ms.t.withMicro + ms.t.noMicro} món).</div>${groups.map(g => `<h3 style="margin:14px 0 8px">${g}</h3>${ms.rows.filter(x => x.m.g === g).map(microRow).join('')}`).join('')}${microNotes(k)}`; break; }
     case 'checkin': inner = checkinSheet(); break;
-    case 'pace': inner = `<h2>Tốc độ giảm cân</h2><div class="small mut" style="margin-bottom:12px">Tính theo % cân nặng mỗi tuần. Chậm hơn thì giữ cơ tốt hơn và dễ theo hơn.</div><div class="col">${[[0.4, 'Chậm', 'Dễ duy trì, giữ cơ tốt nhất'], [0.6, 'Vừa', 'Cân bằng, phù hợp phần lớn người tập'], [0.9, 'Nhanh', 'Thiếu calo nhiều, dễ mệt và tụt sức mạnh']].map(([v, n, d]) => `<button class="card tap" style="margin:0;text-align:left;${P.ratePct === v ? 'border-color:var(--acc)' : ''}" data-a="paceSet" data-v="${v}"><b>${n} · ${v}%/tuần</b> <span class="small mut">≈ ${fmt(bodyWeight() * v / 100, 2)} kg</span><div class="small mut">${d}</div></button>`).join('')}</div>`; break;
+    case 'phase': inner = phaseSheet(s); break;
+    case 'avatar': inner = avatarSheet(); break;
+    case 'me': inner = meSheet(s); break;
+    case 'measure': inner = measureSheet(s); break;
     case 'settings': inner = settingsSheet(); break;
     case 'onboard': inner = onboardSheet(); break;
   }
@@ -363,7 +366,6 @@ function checkinSheet() {
 function settingsSheet() {
   const P = S.profile;
   return `<h2>Cài đặt</h2><div class="grid2"><div class="field"><label>Calo mục tiêu</label><input class="inp" id="s_k" inputmode="numeric" value="${P.kcal}"></div><div class="field"><label>Đạm (g)</label><input class="inp" id="s_p" inputmode="numeric" value="${P.protein}"></div><div class="field"><label>Tinh bột (g)</label><input class="inp" id="s_c" inputmode="numeric" value="${P.carb}"></div><div class="field"><label>Béo (g)</label><input class="inp" id="s_f" inputmode="numeric" value="${P.fat}"></div></div>
-    <div class="field"><label>Tên hiển thị</label><input class="inp" id="s_n" value="${esc(P.name || '')}"></div>
     <div class="field"><label>Mục tiêu đi bộ (phút/ngày)</label><input class="inp" id="s_w" inputmode="numeric" value="${P.walk}"></div>
     <button class="btn full" data-a="settingsSave">Lưu</button>
     <h2>Âm thanh và hiệu ứng</h2><div class="tgls">${fxToggles()}</div>
@@ -489,7 +491,7 @@ const ACT = {
   foodAll: () => { U.sheet.all = true; $('#foodlist').innerHTML = foodListHTML(searchFoods(U.sheet.q, U.sheet.group), true); },
   dayClose: () => {
     const l = L(U.date), t = dayTotals(U.date).kcal;
-    if (!l.closed && t < 0.5 * S.profile.kcal && !confirm(`Mới ghi ${fmt(t)} kcal. Bạn chắc là đã ghi hết mọi món?`)) return;
+    if (!l.closed && t < 0.5 * dayGoal(U.date) && !confirm(`Mới ghi ${fmt(t)} kcal. Bạn chắc là đã ghi hết mọi món?`)) return;
     if (l.closed) delete l.closed; else l.closed = true;
     save(); render(); if (l.closed) cheer('ex', 'Đã ghi đủ ngày ăn!');
   },
@@ -503,8 +505,7 @@ const ACT = {
   /* kế hoạch */
   checkinApply: () => { const c = computeCheckin(); if (c.ok) { applyCheckin(c); U.sheet = null; render(); cheer('ex', 'Đã cập nhật kế hoạch'); } },
   checkinKeep: () => { const c = computeCheckin(); if (c.ok) { S.checkins.push({ d: c.d, err: c.err, act: c.act, kcalBefore: c.kcalBefore, kcalAfter: c.kcalBefore, walk: S.profile.walk, notes: ['Giữ nguyên kế hoạch tuần này.'] }); save(); } U.sheet = null; render(); },
-  paceSet: t => { S.profile.ratePct = +t.dataset.v; save(); U.sheet = null; render(); cheer('add', 'Đã đổi tốc độ'); },
-  settingsSave: () => { const P = S.profile, v = id => num($(id).value); P.kcal = v('#s_k') || P.kcal; P.protein = v('#s_p') || P.protein; P.carb = v('#s_c') || P.carb; P.fat = v('#s_f') || P.fat; P.walk = v('#s_w') || P.walk; P.name = $('#s_n').value.trim(); save(); U.sheet = null; render(); toast('Đã lưu'); },
+  settingsSave: () => { const P = S.profile, v = id => num($(id).value); if (v('#s_k') && v('#s_k') !== P.kcal) keepOldGoals(); P.kcal = v('#s_k') || P.kcal; P.protein = v('#s_p') || P.protein; P.carb = v('#s_c') || P.carb; P.fat = v('#s_f') || P.fat; P.walk = v('#s_w') || P.walk; save(); U.sheet = null; render(); toast('Đã lưu'); },
   backup: () => doBackup(),
   backupLater: () => { S.backupSnooze = addDays(today(), 3); save(); render(); },
   wipe: () => { if (confirm('Xóa toàn bộ dữ liệu trên máy này? Không thể hoàn tác.') && confirm('Chắc chắn xóa hết?')) { localStorage.removeItem(KEY); S = fresh(); U.sheet = null; render(); } },
@@ -516,7 +517,7 @@ const ACT = {
     setWeight(k, w); save(); U.sheet = null; render(); keepData();
   },
 };
-Object.assign(ACT, TRAIN_ACT);
+Object.assign(ACT, TRAIN_ACT, ME_ACT);
 const newFoodVals = () => ['n_name', 'n_k', 'n_p', 'n_c', 'n_f'].map(id => $('#' + id).value);
 /* điện thoại: mở bảng chia sẻ để cất vào Tệp / Drive; máy không hỗ trợ thì tải file */
 async function doBackup() {
@@ -551,6 +552,7 @@ document.addEventListener('input', e => {
   else if (i === 'foodPrev') { const f = food(t.dataset.id); $('#prev').textContent = foodPrev(f, t.value); }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'f_photo') { if (e.target.files[0]) loadPhoto(e.target.files[0]); return; }
   if (e.target.id !== 'f_restore') return;
   const f = e.target.files[0]; if (!f) return; const r = new FileReader();
   r.onload = () => { try { const d = JSON.parse(r.result); if (!d.v) throw 0; if (!confirm('Ghi đè dữ liệu hiện tại bằng file này?')) return; S = Object.assign(fresh(), d); save(); U.sheet = null; render(); toast('Đã khôi phục'); } catch (x) { toast('File không hợp lệ'); } };

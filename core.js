@@ -18,7 +18,7 @@ function weekStart(k) { const w = dowOf(k); return addDays(k, -((w + 6) % 7)); }
 const dmy = k => { const [y, m, d] = k.split('-'); return `${d}/${m}`; };
 
 /* ---------- lưu trữ ---------- */
-function fresh() { return { v: 1, profile: null, weights: [], logs: {}, custom: [], lessons: {}, checkins: [], active: null, program: null }; }
+function fresh() { return { v: 1, profile: null, weights: [], logs: {}, custom: [], lessons: {}, checkins: [], active: null, program: null, body: [], phases: [], photo: null }; }
 function load() {
   const raw = localStorage.getItem(KEY);
   try { const s = JSON.parse(raw); return s && s.v ? Object.assign(fresh(), s) : fresh(); }
@@ -67,7 +67,10 @@ const mealTotals = (k, meal) => {
   return t;
 };
 /* Ghi đủ ngày = đạt 90% calo mục tiêu, hoặc người dùng xác nhận đã ghi hết (ngày ăn ít thật) */
-const fullDay = k => { const l = S.logs[k]; if (!l || !l.food.length) return false; return !!l.closed || dayTotals(k).kcal >= 0.9 * (S.profile ? S.profile.kcal : 2000); };
+const fullDay = k => { const l = S.logs[k]; if (!l || !l.food.length) return false; return !!l.closed || dayTotals(k).kcal >= 0.9 * dayGoal(k); };
+/* mục tiêu calo của ngày đó; ngày cũ giữ mục tiêu cũ khi kế hoạch đổi, để chuỗi ngày không bị tính lại */
+const dayGoal = k => (S.logs[k] && S.logs[k].goal) || (S.profile ? S.profile.kcal : 2000);
+function keepOldGoals() { const t = today(); for (const k in S.logs) if (k < t && S.logs[k].food.length && !S.logs[k].goal) S.logs[k].goal = S.profile.kcal; }
 
 /* ---------- cân nặng ---------- */
 const weightsSorted = () => S.weights.slice().sort((a, b) => a.d < b.d ? -1 : 1);
@@ -198,6 +201,11 @@ function suggest(day, def, idx, k) {
   return out;
 }
 
+/* ---------- giai đoạn ăn uống ---------- */
+const PHASES = { cut: ['Giảm mỡ', '📉'], keep: ['Giữ cân', '⚖️'], bulk: ['Tăng cơ', '💪'] };
+const phaseKind = (rate = S.profile.ratePct) => rate > 0 ? 'cut' : rate < 0 ? 'bulk' : 'keep';
+const curPhase = () => S.phases[S.phases.length - 1] || { d: S.profile.startDate, w: S.profile.startWeight, kind: phaseKind() };
+
 /* ---------- check-in tuần ---------- */
 function strengthDrop() {
   let dropped = 0;
@@ -210,7 +218,7 @@ function strengthDrop() {
 }
 function lastCheckin() { return S.checkins.length ? S.checkins[S.checkins.length - 1] : null; }
 function checkinDue(k = today()) {
-  const lc = lastCheckin(); const base = lc ? lc.d : S.profile.startDate;
+  const lc = lastCheckin(), ph = curPhase().d; let base = lc ? lc.d : S.profile.startDate; if (ph > base) base = ph;
   return diffDays(base, k) >= 7;
 }
 function macrosFor(kcal, bw) {
@@ -221,7 +229,8 @@ function computeCheckin(k = today()) {
   const P = S.profile, tr = weightTrend(k);
   const days = []; for (let i = 0; i < 7; i++) days.push(addDays(k, -i));
   const logged = days.filter(fullDay), wN = avgWeight(addDays(k, -6), k).n;
-  const res = { ok: false, d: k, need: [] };
+  const res = { ok: false, d: k, need: [] }, kind = phaseKind(), since = diffDays(curPhase().d, k);
+  if (S.phases.length > 1 && since < 7) res.need.push(`Vừa đổi giai đoạn, chờ thêm ${7 - since} ngày để cân nặng ổn định`);
   if (wN < 3) res.need.push(`Cân thêm ${3 - wN} lần trong 7 ngày qua`);
   if (logged.length < 4) res.need.push(`Ghi đủ ăn thêm ${4 - logged.length} ngày`);
   if (tr.ratePct == null && wN >= 3) res.need.push('Cần thêm vài ngày dữ liệu để biết xu hướng');
@@ -233,9 +242,13 @@ function computeCheckin(k = today()) {
   const intake = logged.reduce((s, d) => s + dayTotals(d).kcal, 0) / logged.length;
   const lc = lastCheckin();
   const notes = []; let dk = 0, dwalk = 0;
-  if (Math.abs(err) <= 0.15) notes.push('Đúng tốc độ mục tiêu. Giữ nguyên kế hoạch.');
+  if (Math.abs(err) <= 0.15) notes.push(kind === 'keep' ? 'Cân đang đứng yên đúng ý. Giữ nguyên kế hoạch.' : 'Đúng tốc độ mục tiêu. Giữ nguyên kế hoạch.');
+  else if (kind !== 'cut') {
+    dk = Math.sign(-err) * clamp(round(Math.abs(errKg) * 1100 * 0.5, 25), 50, 150);
+    notes.push(err > 0 ? (kind === 'bulk' ? 'Lên cân nhanh hơn mục tiêu, dễ lên mỡ → bớt calo.' : 'Cân đang nhích lên → bớt chút calo.') : kind === 'bulk' ? 'Lên cân chậm hơn mục tiêu → thêm calo.' : 'Cân đang tụt → thêm chút calo.');
+  }
   else if (err > 0.15) {
-    if (lc && lc.err > 0.15) { dk = -clamp(round(errKg * 1100 * 0.5, 25), 50, 150); notes.push('Hai tuần liên tiếp giảm chậm hơn mục tiêu → giảm calo.'); }
+    if (lc && lc.err > 0.15 && lc.d >= curPhase().d) { dk = -clamp(round(errKg * 1100 * 0.5, 25), 50, 150); notes.push('Hai tuần liên tiếp giảm chậm hơn mục tiêu → giảm calo.'); }
     else { dwalk = 10; notes.push('Giảm chậm hơn mục tiêu. Thử tăng đi bộ trước khi cắt calo.'); }
   } else {
     if (err < -0.3 || act < -1.0) { dk = clamp(round(Math.abs(errKg) * 1100 * 0.5, 25), 50, 150); notes.push('Đang giảm nhanh hơn cần thiết, dễ mất cơ → tăng calo.'); }
@@ -244,14 +257,14 @@ function computeCheckin(k = today()) {
   if (strengthDrop()) { if (dk < 0) dk = 0; if (dk === 0 && dwalk === 0) dk = 100; notes.push('Sức mạnh các bài chính đang tụt → không cắt thêm' + (dk > 0 ? ', tăng calo để hồi phục.' : '.')); dwalk = 0; }
   const floor = P.sex === 'f' ? 1200 : 1500;
   let kcal = P.kcal + dk;
-  if (kcal < floor) { kcal = floor; notes.push(`Chạm sàn an toàn ${floor} kcal. Cân nhắc nghỉ diet 1–2 tuần (ăn ở mức duy trì).`); }
+  if (kcal < floor) { kcal = floor; notes.push(`Chạm sàn an toàn ${floor} kcal. Cân nhắc nghỉ diet 1–2 tuần: vào Hồ sơ, đổi giai đoạn sang Giữ cân.`); }
   res.err = err; res.act = act; res.target = target; res.bw = bw; res.intake = intake; res.logged = logged.length;
   res.kcalBefore = P.kcal; res.kcalAfter = kcal; res.dWalk = dwalk; res.walkBefore = P.walk; res.walkAfter = P.walk + dwalk;
   res.macros = macrosFor(kcal, bw); res.notes = notes;
   return res;
 }
 function applyCheckin(c) {
-  const P = S.profile;
+  const P = S.profile; if (c.macros.kcal !== P.kcal) keepOldGoals();
   P.kcal = c.macros.kcal; P.protein = c.macros.p; P.fat = c.macros.f; P.carb = c.macros.c; P.walk = c.walkAfter;
   S.checkins.push({ d: c.d, err: c.err, act: c.act, kcalBefore: c.kcalBefore, kcalAfter: c.kcalAfter, walk: c.walkAfter, notes: c.notes });
   save();
@@ -303,6 +316,7 @@ function sprintInfo(k = today()) {
   const P = S.profile, start = P.sprintStart, n = diffDays(start, k) + 1, over = n > 20;
   const days = []; for (let i = 0; i < 20; i++) days.push(addDays(start, i));
   const past = days.filter(d => d <= k), planned = days.filter(d => programDay(d)), plannedPast = planned.filter(d => d <= k);
+  const ph = curPhase(), mid = ph.d > start && ph.d <= addDays(start, 19), w0 = mid ? ph.w : P.startW20; // đổi giai đoạn giữa sprint thì tính đích từ ngày đổi
   return { start, n: clamp(n, 1, 20), over, days, planned: planned.length, plannedPast: plannedPast.length, done: plannedPast.filter(workoutDone).length, logged: past.filter(fullDay).length, pastN: past.length,
-    goalW: P.startW20 - P.startW20 * P.ratePct / 100 * (20 / 7), startW: P.startW20 };
+    goalW: w0 - w0 * P.ratePct / 100 * ((mid ? 20 - diffDays(start, ph.d) : 20) / 7), startW: P.startW20 };
 }
