@@ -1,4 +1,4 @@
-const C = 'gymplan-v5';
+const C = 'gymplan-v6';
 const FILES = ['./', 'index.html', 'style.css', 'data.js', 'foods.js', 'core.js', 'fx.js', 'train.js', 'ui.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -315,7 +315,7 @@ function sheetHTML() {
   return `<div class="sheetbg" data-a="${noClose ? '' : 'bg'}"><div class="sheet ${s.full ? 'full' : ''}" data-stop="1"><div class="grab"></div>${inner}</div></div>`;
 }
 const foodPrev = (f, g) => { const m = (num(g) || 0) / 100, p = f.per100; return `${fmt(p.kcal * m)} kcal · đạm ${fmt(p.p * m, 1)} g · tinh bột ${fmt(p.c * m, 1)} g · béo ${fmt(p.f * m, 1)} g`; };
-const foodNote = f => `${f.est || f.group === 'Món Việt' ? `<div class="sug">${esc(f.note[0].toUpperCase() + f.note.slice(1))}</div>` : ''}${S.custom.includes(f) && !f.hidden ? `<button class="lnk small" style="margin-bottom:14px" data-a="foodFix" data-v="${f.id}">Sửa hoặc xóa món này ›</button>` : ''}`;
+const foodNote = f => `${f.note && f.group === 'Món Việt' ? `<div class="sug">${esc(f.note[0].toUpperCase() + f.note.slice(1))}</div>` : ''}${S.custom.includes(f) && !f.hidden ? `<button class="lnk small" style="margin-bottom:14px" data-a="foodFix" data-v="${f.id}">Sửa hoặc xóa món này ›</button>` : ''}`;
 function recentFoods() {
   const seen = [], ks = Object.keys(S.logs).sort().reverse();
   for (const k of ks) for (const e of S.logs[k].food.slice().reverse()) { if (!seen.find(x => x.foodId === e.foodId) && food(e.foodId)) seen.push(e); if (seen.length >= 8) return seen; }
@@ -343,7 +343,7 @@ const FOOD_GROUPS = [['Món Việt', '🍜'], ['Đạm', '🍗'], ['Tinh bột',
 const groupIcon = g => (FOOD_GROUPS.find(x => x[0] === g) || [0, '🍽️'])[1];
 function foodSub(f) {
   if (f.group === 'Món Việt') { const [g, u] = f.units[0]; return `${u}: ${fmt(f.per100.kcal * g / 100)} kcal · ${fmt(f.per100.p * g / 100)}g đạm · ước tính`; }
-  return `${fmt(f.per100.kcal)} kcal · ${fmt(f.per100.p, 1)}g đạm /100g${f.est ? ' · số tham khảo' : f.micro || f.skipMicro ? '' : ' · chưa có vi chất'}`;
+  return `${fmt(f.per100.kcal)} kcal · ${fmt(f.per100.p, 1)}g đạm /100g${f.micro || f.skipMicro ? '' : ' · chưa có vi chất'}`;
 }
 const foodListHTML = (list, all) => list.length ? (all ? list : list.slice(0, 40)).map(f => `<div class="it" data-a="foodPick" data-v="${f.id}"><div class="foodimg">${groupIcon(f.group)}</div><div class="grow"><b class="ellip" style="display:block">${esc(f.name)}${f.state === 'sống' && f.group !== 'Trái cây' ? ' <span class="small mut">sống</span>' : ''}</b><div class="small mut">${foodSub(f)}</div></div><button class="add" data-a="quickAdd" data-v="${f.id}" aria-label="Thêm nhanh ${esc(f.name)}">${ic('plus')}</button></div>`).join('') + (!all && list.length > 40 ? `<button class="btn ghost full" style="margin-top:12px" data-a="foodAll">Xem thêm ${list.length - 40} món</button>` : '') : '<div class="empty">Không thấy món này. Tạo món mới bên dưới.</div>';
 function checkinSheet() {

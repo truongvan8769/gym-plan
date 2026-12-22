@@ -57,7 +57,7 @@ function dayTotals(k) {
     const f = food(e.foodId); if (!f) continue;
     const m = e.g / 100, p = f.per100;
     t.kcal += p.kcal * m; t.p += p.p * m; t.c += p.c * m; t.f += p.f * m; t.fiber += (p.fiber || 0) * m;
-    if (f.micro) { t.withMicro++; if (Object.keys(f.micro).length < MICROS.length || (f.noMicroIng && f.noMicroIng.length)) t.partial++; for (const key in f.micro) t.micro[key] = (t.micro[key] || 0) + f.micro[key] * m; } else if (!f.skipMicro) t.noMicro++;
+    if (f.micro) { t.withMicro++; if (Object.keys(f.micro).length < MICROS.length) t.partial++; for (const key in f.micro) t.micro[key] = (t.micro[key] || 0) + f.micro[key] * m; } else if (!f.skipMicro) t.noMicro++;
   }
   return t;
 }
